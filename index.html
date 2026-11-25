@@ -49,7 +49,7 @@
     .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
     .cta-note { margin-top: 14px; font-size: 13px; color: var(--faint); }
 
-    /* illustration (chiffres fictifs) */
+    /* capture du Dashboard */
     .shot { margin: 56px auto 0; max-width: 1000px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--panel);
             box-shadow: 0 30px 80px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .02); overflow: hidden; text-align: left; }
     .shot-bar { display: flex; gap: 7px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
@@ -122,6 +122,15 @@
       header nav { display: none; }
       .privacy { padding: 28px; }
     }
+    .shot img { display: block; width: 100%; height: auto; }
+    figure { margin: 0; }
+    .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .gallery figure { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+    .gallery figure.wide { grid-column: 1 / -1; }
+    .gallery img { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--line); }
+    .gallery figcaption { padding: 12px 16px; font-size: 14px; color: var(--muted); }
+    .gallery figcaption b { color: var(--text); }
+    @media (max-width: 860px) { .gallery { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -130,6 +139,7 @@
       <a class="brand" href="#"><span class="mark"><svg viewBox="0 0 32 32"><path d="M7 22l6-7 5 4 7-9"/></svg></span>Free tracker poker</a>
       <nav>
         <a href="#fonctions">Fonctionnalités</a>
+        <a href="#captures">Captures</a>
         <a href="#installer">Installer</a>
         <a href="#faq">Questions</a>
       </nav>
@@ -153,38 +163,10 @@
       </div>
       <div class="cta-note">Gratuit, sans compte, sans publicité.</div>
 
-      <div class="shot" aria-label="Aperçu de Tracker (chiffres fictifs)">
+      <figure class="shot">
         <div class="shot-bar"><i></i><i></i><i></i></div>
-        <div class="shot-body">
-          <div class="shot-side">
-            <div class="lbl">Résultats</div>
-            <div class="on">Dashboard</div><div>Tournois</div><div>Calendrier</div><div>Sessions</div>
-            <div class="lbl">Étude</div>
-            <div>Mains</div><div>Stats</div>
-          </div>
-          <div class="shot-main">
-            <div class="kpis">
-              <div class="kpi"><span>Profit</span><b class="up">+412,50 €</b></div>
-              <div class="kpi"><span>ROI</span><b class="up">+8,4 %</b></div>
-              <div class="kpi"><span>Tournois</span><b>1 286</b></div>
-              <div class="kpi"><span>ITM</span><b>34,2 %</b></div>
-            </div>
-            <div class="chart">
-              <div class="chart-head"><b>Gains en big blinds</b>
-                <div class="legend"><span><i style="background:var(--up)"></i>réel</span><span><i style="background:var(--accent)"></i>all-in EV</span></div>
-              </div>
-              <svg viewBox="0 0 600 200" preserveAspectRatio="none">
-                <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#34d399" stop-opacity=".28"/><stop offset="1" stop-color="#34d399" stop-opacity="0"/></linearGradient></defs>
-                <g stroke="#252a37" stroke-width="1"><line x1="0" y1="50" x2="600" y2="50"/><line x1="0" y1="100" x2="600" y2="100"/><line x1="0" y1="150" x2="600" y2="150"/></g>
-                <path d="M0 170 L40 160 L70 166 L100 148 L130 152 L160 128 L190 136 L220 118 L250 124 L280 98 L310 106 L340 84 L370 92 L400 70 L430 78 L460 56 L490 64 L520 44 L550 52 L600 30 L600 200 L0 200Z" fill="url(#g)"/>
-                <path d="M0 170 L40 160 L70 166 L100 148 L130 152 L160 128 L190 136 L220 118 L250 124 L280 98 L310 106 L340 84 L370 92 L400 70 L430 78 L460 56 L490 64 L520 44 L550 52 L600 30" fill="none" stroke="#34d399" stroke-width="2.5" stroke-linejoin="round"/>
-                <path d="M0 170 L50 162 L100 154 L150 140 L200 132 L250 120 L300 112 L350 98 L400 88 L450 76 L500 66 L550 58 L600 46" fill="none" stroke="#5b8cff" stroke-width="2" stroke-dasharray="6 5" stroke-linejoin="round"/>
-              </svg>
-            </div>
-          </div>
-        </div>
-        <div class="demo">Illustration, chiffres fictifs</div>
-      </div>
+        <img src="img/dashboard.jpg" width="2000" height="1250" alt="Dashboard de Tracker : profit, ROI, ITM, bounties et courbe de gains en big blinds avec la courbe all-in EV">
+      </figure>
     </div>
 
     <section id="fonctions">
@@ -208,6 +190,21 @@
             <h3>EV all-in et chance</h3><p>Ta courbe sans la variance des tapis : sais-tu si tu as joué juste ou simplement eu de la chance&nbsp;?</p></div>
         </div>
         <div class="rooms"><span class="room wina">Winamax</span><span class="room ps">PokerStars</span></div>
+      </div>
+    </section>
+
+    <section id="captures">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2>En images</h2>
+          <p>Captures de vraies sessions (les pseudos des joueurs sont masqués).</p>
+        </div>
+        <div class="gallery">
+          <figure class="wide"><img src="img/replayer.jpg" loading="lazy" width="2000" height="1250" alt="Replayer : table de 9 joueurs avec jetons, primes KO et abattage"><figcaption><b>Replayer</b> · chaque main rejouée coup par coup, avec les primes KO et ton équité au tapis</figcaption></figure>
+          <figure><img src="img/stats.jpg" loading="lazy" width="2000" height="1250" alt="Stats préflop par position : VPIP, PFR, 3-bet, vol, BB/100 et BB/100 all-in EV"><figcaption><b>Stats</b> · préflop par position et par tapis effectif</figcaption></figure>
+          <figure><img src="img/hands.jpg" loading="lazy" width="2000" height="1250" alt="Recherche de mains avec filtres par position, action préflop, tapis et résultat"><figcaption><b>Mains</b> · recherche par position, cartes, action, tapis…</figcaption></figure>
+          <figure class="wide"><img src="img/calendar.jpg" loading="lazy" width="2000" height="1250" alt="Calendrier des résultats et stats par heure et par jour de la semaine"><figcaption><b>Calendrier</b> · tes jours de jeu, et tes meilleurs et pires moments</figcaption></figure>
+        </div>
       </div>
     </section>
 
