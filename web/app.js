@@ -563,7 +563,7 @@
   $("#diag-btn").addEventListener("click", async () => {
     const r = await (await fetch("/api/diagnostic")).json();
     if (await copyText(r.text)) toast("Diagnostic copié : colle-le dans ton message (aucune main ni résultat dedans).");
-    else { $("#modal-title").textContent = "Diagnostic"; $("#modal-body").textContent = r.text; $("#modal").hidden = false; }
+    else { $("#modal-title").textContent = "Diagnostic"; $("#modal-body").textContent = r.text; $("#modal-copy").hidden = true; $("#modal").hidden = false; }
   });
 
   // ---------------- premier lancement : aucune main dans la base ----------------
@@ -842,8 +842,20 @@
     let html = esc(text || "Main introuvable.").replace(/^(\*\*\* .*? \*\*\*.*)$/gm, '<span class="street">$1</span>');
     if (m) html = html.split(esc(m[1])).join(`<span class="hero">${esc(m[1])}</span>`);
     $("#modal-body").innerHTML = html;
+    modalHand = text || "";
+    $("#modal-copy").hidden = !modalHand;
+    $("#modal-copy span").textContent = "Copier la main";
     $("#modal").hidden = false;
   }
+  /* texte de la main affichée dans la fenêtre : copié tel quel (format d'origine, lisible par les autres outils) */
+  let modalHand = "";
+  $("#modal-copy").addEventListener("click", async () => {
+    if (!modalHand) return;
+    if (await copyText(modalHand)) {
+      $("#modal-copy span").textContent = "Copiée ✓";
+      toast("Main copiée : colle-la où tu veux (forum, autre logiciel…).");
+    } else toast("Impossible de copier : sélectionne le texte à la souris.");
+  });
   $("#modal-close").addEventListener("click", () => { $("#modal").hidden = true; });
   $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") $("#modal").hidden = true; });
 

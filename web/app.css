@@ -219,6 +219,8 @@ tr.sub-row table tr:last-child td { border-bottom: 0; }
 .modal { position: fixed; inset: 0; z-index: 20; background: rgba(5, 6, 10, .62); display: grid; place-items: center; backdrop-filter: blur(3px); }
 .modal-box { width: min(760px, 92vw); max-height: 86vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line-2); border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.5); }
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.modal-acts { display: flex; align-items: center; gap: 8px; }
+.modal-acts .btn { display: inline-flex; align-items: center; gap: 6px; }
 .modal pre { margin: 0; padding: 16px 18px; overflow: auto; font: 12.5px/1.55 ui-monospace, "SF Mono", Menlo, monospace; color: #cfd3dd; white-space: pre-wrap; }
 .modal pre .hero { color: var(--accent); font-weight: 600; }
 .modal pre .street { color: var(--warn); font-weight: 600; }
