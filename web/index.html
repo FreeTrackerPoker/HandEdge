@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HandEdge</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%235b8cff'/><path d='M7 22l6-7 5 4 7-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark"><svg viewBox="0 0 32 32"><path d="M7 22l6-7 5 4 7-9" /></svg></span>
+      <span>HandEdge</span>
+    </div>
+    <nav id="nav">
+      <div class="nav-label">Résultats</div>
+      <a data-view="dashboard"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Dashboard</a>
+      <a data-view="tournaments"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Tournois</a>
+      <a data-view="calendar"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendrier</a>
+      <a data-view="sessions"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Sessions</a>
+      <div class="nav-label">Étude</div>
+      <a data-view="hands"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Mains</a>
+      <a data-view="stats"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Stats</a>
+    </nav>
+    <div class="update-box" id="update-box" hidden></div>
+    <div class="sync">
+      <div id="sync-text">Chargement…</div>
+      <button id="sync-btn" title="Relire les historiques Winamax maintenant">
+        <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></svg>
+        Mettre à jour
+      </button>
+      <button id="src-btn" class="help-btn" title="Salles et dossiers d'historiques suivis"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> Sources des mains</button>
+      <button id="help-btn" class="help-btn" title="Raccourcis clavier (?)"><kbd>?</kbd> Raccourcis clavier</button>
+      <div class="sync-foot">
+        <button id="ver" class="help-btn ver" title="Vérifier s'il existe une nouvelle version"></button>
+        <button id="diag-btn" class="help-btn" title="Copier le diagnostic : un rapport (version, système, sources, dernières erreurs) à envoyer en cas de problème. Aucune main ni résultat n'y figure."><svg viewBox="0 0 24 24"><path d="M9 5h6M9 3h6a1 1 0 0 1 1 1v2H8V4a1 1 0 0 1 1-1zM8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M8 12h8M8 16h5"/></svg> Diagnostic</button>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <h1 id="title"><button id="back" class="back" hidden title="Retour (Échap)"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg><span id="back-label">Retour</span></button><span id="title-text">Dashboard</span></h1>
+      <div class="filters" id="filters">
+        <div class="seg" id="f-period"></div>
+        <span id="f-dates" class="dates" hidden>
+          <input type="date" id="f-from"> <span class="muted">→</span> <input type="date" id="f-to">
+        </span>
+        <select id="f-room" hidden></select>
+        <select id="f-kind"></select>
+        <select id="f-name"></select>
+        <select id="f-buyin"></select>
+        <button id="f-reset" class="ghost" title="Effacer les filtres"><span class="x">✕</span><span class="lbl"> Réinitialiser</span></button>
+      </div>
+    </header>
+
+    <!-- premier lancement : aucune main dans la base (voir renderWelcome dans app.js) -->
+    <section id="welcome" class="welcome" hidden>
+      <div class="wl-hero">
+        <span class="brand-mark"><svg viewBox="0 0 32 32"><path d="M7 22l6-7 5 4 7-9" /></svg></span>
+        <h2 id="wl-title">Bienvenue dans HandEdge</h2>
+        <p id="wl-lead" class="muted"></p>
+      </div>
+      <div id="wl-none" class="wl-cards">
+        <div class="card wl-card">
+          <div class="wl-num">1</div>
+          <h3>Tu joues sur Winamax ou PokerStars sur cet ordinateur</h3>
+          <p class="muted">Ouvre le logiciel et joue une partie : il enregistre l'historique de tes mains, et le tracker
+            le trouve tout seul (il vérifie toutes les 2 minutes). Si rien n'apparaît, vérifie dans les réglages du
+            logiciel que l'enregistrement des historiques de mains est activé.</p>
+          <button class="btn" id="wl-retry">Chercher maintenant</button>
+        </div>
+        <div class="card wl-card">
+          <div class="wl-num">2</div>
+          <h3>Tes historiques sont ailleurs</h3>
+          <p class="muted">Un export de PokerTracker ou Hold'em Manager, une copie venant d'un autre ordinateur, une
+            sauvegarde sur un disque… Choisis le dossier qui contient les fichiers .txt.</p>
+          <div class="src-add">
+            <input id="wl-path" class="search" placeholder="Chemin du dossier" spellcheck="false">
+            <button class="btn" id="wl-pick" hidden>Choisir un dossier…</button>
+            <button class="btn primary" id="wl-add">Ajouter</button>
+          </div>
+        </div>
+      </div>
+      <div class="src-msg" id="wl-msg"></div>
+      <details class="wl-searched">
+        <summary>Où le tracker a cherché</summary>
+        <div id="wl-searched"></div>
+      </details>
+    </section>
+
+    <section id="view-dashboard" class="view">
+      <div class="kpis" id="kpis"></div>
+
+      <div class="grid2">
+        <div class="card flex">
+          <div class="card-head">
+            <div>
+              <h2 id="curve-title">Profit cumulé</h2>
+              <div class="sub" id="curve-sub"></div>
+            </div>
+            <div class="seg small" id="curve-mode">
+              <button data-v="eur" class="on">€</button><button data-v="bb">BB</button>
+            </div>
+          </div>
+          <div id="curve" class="chart fill"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Derniers tournois</h2></div>
+          <div id="recent"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Détail</h2>
+          <div class="seg small" id="group-mode">
+            <button data-v="name" class="on">Format</button><button data-v="buyin">Buy-in</button><button data-v="kind">Type</button><button data-v="year">Année</button><button data-v="month">Mois</button>
+          </div>
+        </div>
+        <div class="table-wrap"><table id="groups"></table></div>
+      </div>
+    </section>
+
+    <section id="view-tournaments" class="view" hidden>
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 id="tl-title">Tournois</h2>
+            <div class="sub" id="tl-sub"></div>
+          </div>
+          <div class="head-actions">
+            <input type="search" id="tl-search" class="search" placeholder="Rechercher un tournoi…">
+            <button class="btn" id="tl-csv" title="Exporter la liste affichée (filtres et recherche compris)"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV</button>
+          </div>
+        </div>
+        <div class="table-wrap tall"><table id="tl-table" class="rows"></table></div>
+        <button id="tl-more" class="more" hidden></button>
+      </div>
+    </section>
+
+    <section id="view-tournament" class="view" hidden>
+      <div class="detail-head" id="td-head"></div>
+      <div class="kpis" id="td-kpis"></div>
+      <div class="card">
+        <div class="card-head">
+          <div><h2>Évolution du stack</h2><div class="sub" id="td-curve-sub"></div></div>
+          <div class="seg small" id="td-curve-mode"><button data-v="bb" class="on">BB</button><button data-v="chips">Jetons</button></div>
+        </div>
+        <div id="td-curve"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h2>Mains</h2><div class="sub">Clique sur une main pour la rejouer</div></div></div>
+        <div class="table-wrap tall"><table id="td-hands" class="rows"></table></div>
+      </div>
+    </section>
+
+    <section id="view-calendar" class="view" hidden>
+      <div class="card">
+        <div class="card-head">
+          <div><h2>Calendrier</h2><div class="sub" id="cal-sub"></div></div>
+          <div class="seg small" id="cal-years"></div>
+        </div>
+        <div id="cal" class="cal-wrap"></div>
+        <div class="cal-legend"><span>Perte</span><i class="l-4"></i><i class="l-3"></i><i class="l-2"></i><i class="l-1"></i><i class="z"></i><i class="w-1"></i><i class="w-2"></i><i class="w-3"></i><i class="w-4"></i><span>Gain</span></div>
+      </div>
+      <div class="grid2 even">
+        <div class="card">
+          <div class="card-head"><div><h2>Par heure de début</h2><div class="sub">Profit selon l'heure (locale) où la partie commence</div></div></div>
+          <div id="cal-hours"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><h2>Par jour de la semaine</h2><div class="sub">Profit selon le jour où la partie commence</div></div></div>
+          <div id="cal-days"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Détail par tranche horaire</h2></div>
+        <div class="table-wrap tall"><table id="cal-table" class="rows"></table></div>
+      </div>
+    </section>
+
+    <section id="view-hands" class="view" hidden>
+      <div class="card filters-card">
+        <div class="frow"><span class="flabel">Position</span><div class="chips" id="hf-pos"></div></div>
+        <div class="frow"><span class="flabel">Préflop</span><div class="chips" id="hf-pfx"></div></div>
+        <div class="frow"><span class="flabel">Mains</span>
+          <input id="hf-range" class="search" placeholder="ex. AK, TT+, A5s+, KQo" spellcheck="false">
+          <span class="flabel inl">Stack effectif</span>
+          <input id="hf-effmin" class="num" type="number" min="0" placeholder="min"> <span class="dim">–</span>
+          <input id="hf-effmax" class="num" type="number" min="0" placeholder="max"> <span class="dim">BB</span>
+        </div>
+        <div class="frow"><span class="flabel">Situation</span>
+          <select id="hf-players"><option value="">Joueurs : tous</option><option value="2">Heads-up</option><option value="3">3 joueurs</option><option value="4">4 et plus</option></select>
+          <select id="hf-allin"><option value="">Tapis : peu importe</option><option value="any">Héros à tapis</option><option value="PREFLOP">Tapis préflop</option><option value="post">Tapis postflop</option></select>
+          <select id="hf-sd"><option value="">Abattage : peu importe</option><option value="1">Avec abattage</option><option value="0">Sans abattage</option></select>
+          <select id="hf-result"><option value="">Résultat : tous</option><option value="won">Gagnées</option><option value="lost">Perdues</option><option value="big">Gros pots (≥ 10 BB)</option></select>
+          <select id="hf-tag"></select>
+          <button class="ghost" id="hf-reset">Effacer</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h2 id="hl-title">Mains</h2><div class="sub" id="hl-sub"></div></div></div>
+        <div class="table-wrap tall"><table id="hl-table" class="rows"></table></div>
+        <button id="hl-more" class="more" hidden></button>
+      </div>
+    </section>
+
+
+    <section id="view-stats" class="view" hidden>
+      <div class="kpis" id="st-kpis"></div>
+      <div class="card">
+        <div class="card-head"><div><h2>Préflop par position</h2><div class="sub">Entre parenthèses : nombre d'occasions. En gris : moins de 100 occasions, encore peu fiable.</div></div>
+          <div class="seg small" id="st-size"><button data-v="">Toutes tables</button><button data-v="2">Heads-up</button><button data-v="3">3 joueurs</button><button data-v="4">4 et plus</button></div></div>
+        <div class="table-wrap tall"><table id="st-pos" class="rows static"></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h2>Par stack effectif</h2><div class="sub">Profondeur du tapis effectif (le plus petit entre toi et le plus gros adversaire), en big blinds</div></div></div>
+        <div class="table-wrap tall"><table id="st-depth" class="rows static"></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h2>Tapis et chance</h2><div class="sub" id="st-ev-sub"></div></div></div>
+        <div class="table-wrap tall"><table id="st-ev" class="rows static"></table></div>
+      </div>
+    </section>
+
+    <section id="view-sessions" class="view" hidden>
+      <div class="kpis" id="ss-kpis"></div>
+      <div class="card">
+        <div class="card-head">
+          <div><h2>Profit par session</h2><div class="sub" id="ss-chart-sub"></div></div>
+        </div>
+        <div id="ss-chart"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h2>Sessions</h2><div class="sub">Une pause de plus de 30 minutes démarre une nouvelle session · clique pour voir les parties</div></div>
+          <button class="btn" id="ss-csv" title="Exporter les sessions (filtres compris)"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV</button></div>
+        <div class="table-wrap tall"><table id="ss-table" class="rows"></table></div>
+        <button id="ss-more" class="more" hidden></button>
+      </div>
+    </section>
+  </main>
+
+  <aside class="drawer" id="drawer" hidden>
+    <div class="dr-resize" id="dr-resize" title="Glisser pour élargir ou réduire le panneau"></div>
+    <div class="dr-head">
+      <div class="dr-title"><div class="rp-title" id="rp-title"></div><div class="dr-meta" id="rp-meta"></div></div>
+      <div class="rp-nav">
+        <button class="icon-btn" id="rp-prev-hand" title="Main précédente de la liste (↑)">↑</button>
+        <span class="dim" id="rp-pos"></span>
+        <button class="icon-btn" id="rp-next-hand" title="Main suivante de la liste (↓)">↓</button>
+        <button class="icon-btn" id="rp-wide" title="Agrandir le replayer (F)" aria-label="Agrandir"><svg class="ic-grow" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg><svg class="ic-shrink" viewBox="0 0 24 24"><path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/></svg></button>
+        <button class="icon-btn" id="rp-close" title="Fermer (Échap)">✕</button>
+      </div>
+    </div>
+    <div class="dr-body">
+      <div class="table-area"><div class="felt" id="rp-felt"></div></div>
+      <div class="rp-controls">
+        <!-- icônes : main précédente / suivante = carte avec flèche ; action précédente / suivante = chevrons symétriques -->
+        <button class="icon-btn" id="rp-first" title="Main précédente (↑)" aria-label="Main précédente"><svg viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M13.5 8.5L10 12l3.5 3.5"/></svg></button>
+        <button class="icon-btn" id="rp-back" title="Action précédente (←)" aria-label="Action précédente"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button class="icon-btn play" id="rp-play" title="Lecture / pause (Espace)" aria-label="Lecture"></button>
+        <button class="icon-btn" id="rp-fwd" title="Action suivante (→)" aria-label="Action suivante"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="icon-btn" id="rp-last" title="Main suivante (↓)" aria-label="Main suivante"><svg viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M10.5 8.5L14 12l-3.5 3.5"/></svg></button>
+        <input type="range" id="rp-slider" min="0" value="0">
+        <div class="seg small"><button id="rp-unit" title="Montants en big blinds (allumé) ou en jetons (éteint) (B)">BB</button></div>
+        <div class="seg small"><button id="rp-reveal" title="Montrer dès le début de la main les cartes que les joueurs dévoilent à l'abattage, avec l'équité de chacun (C)"><svg class="eye-on" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></svg>Voir les cartes</button></div>
+        <button class="btn" id="rp-raw" title="Historique brut Winamax">Texte</button>
+      </div>
+      <div class="dr-cols">
+        <!-- plein écran : onglets « Actions » / « Mains » (la page, avec sa liste, est cachée dessous) -->
+        <div class="card rp-log-card">
+          <h2><span id="rp-side-title">Actions</span>
+            <span class="seg small" id="rp-side-tabs" hidden><button data-v="log">Actions</button><button data-v="list">Mains</button></span>
+            <span class="dim" id="rp-list-label"></span></h2>
+          <div id="rp-log" class="rp-log"></div>
+          <div id="rp-list" class="rp-list" hidden></div>
+        </div>
+        <div class="card">
+          <h2>Tags et note <span class="saved" id="rp-saved"></span></h2>
+          <div class="chips tags" id="rp-tags"></div>
+          <div class="tag-add"><input id="rp-newtag" class="search" placeholder="Nouveau tag… (Entrée)" maxlength="40"></div>
+          <textarea id="rp-note" placeholder="Ta note sur cette main…"></textarea>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="modal" id="modal" hidden>
+    <div class="modal-box">
+      <div class="modal-head"><h2 id="modal-title"></h2><button class="ghost" id="modal-close" title="Fermer (Échap)">✕</button></div>
+      <pre id="modal-body"></pre>
+    </div>
+  </div>
+
+  <div class="modal" id="help" hidden>
+    <div class="modal-box help-box">
+      <div class="modal-head"><h2>Raccourcis clavier</h2><button class="ghost close" title="Fermer (Échap)">✕</button></div>
+      <div class="help-grid">
+        <div class="help-col">
+          <h3>Partout</h3>
+          <div><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> …<span>aller à la page du menu qui porte ce numéro</span></div>
+          <div><kbd>Échap</kbd><span>revenir à la page précédente</span></div>
+          <div><kbd>⌘</kbd> <kbd>←</kbd> / <kbd>⌘</kbd> <kbd>→</kbd><span>page précédente / suivante</span></div>
+          <div><kbd>souris</kbd><span>boutons « précédent / suivant » de la souris</span></div>
+          <div><kbd>/</kbd><span>rechercher (Tournois, Mains)</span></div>
+          <div><kbd>⌘</kbd> <kbd>R</kbd><span>recharger la page</span></div>
+          <div><kbd>⌘</kbd> <kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd><span>zoom</span></div>
+          <div><kbd>?</kbd><span>afficher cette aide</span></div>
+        </div>
+        <div class="help-col">
+          <h3>Replayer (panneau de droite)</h3>
+          <div><kbd>←</kbd> <kbd>→</kbd><span>action précédente / suivante</span></div>
+          <div><kbd>↑</kbd> <kbd>↓</kbd><span>main précédente / suivante de la liste</span></div>
+          <div><kbd>Espace</kbd><span>lecture / pause</span></div>
+          <div><kbd>C</kbd><span>voir les cartes (montrer dès le début les cartes connues)</span></div>
+          <div><kbd>B</kbd><span>montants en BB / en jetons</span></div>
+          <div><kbd>F</kbd><span>agrandir / réduire le replayer</span></div>
+          <div><kbd>Début</kbd> <kbd>Fin</kbd><span>première / dernière action</span></div>
+          <div><kbd>Échap</kbd><span>fermer le panneau</span></div>
+          <h3>Listes</h3>
+          <div><kbd>clic</kbd><span>sur un en-tête de colonne : trier</span></div>
+          <div><kbd>défiler</kbd><span>la suite de la liste se charge toute seule</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="modal" id="sources" hidden>
+    <div class="modal-box src-box">
+      <div class="modal-head"><h2>Sources des mains</h2><button class="ghost close" title="Fermer (Échap)">✕</button></div>
+      <div class="src-body">
+        <p class="muted">Les dossiers des logiciels Winamax et PokerStars sont trouvés tout seuls. Ajoute ici un autre dossier
+          d'historiques : un export de PokerTracker, une copie sur un disque, un ancien compte…</p>
+        <div id="src-list"></div>
+        <div class="src-add">
+          <input id="src-path" class="search" placeholder="Chemin du dossier, ex. ~/Desktop/PokerStars" spellcheck="false">
+          <button class="btn" id="src-pick" hidden>Parcourir…</button>
+          <button class="btn primary" id="src-add">Ajouter</button>
+        </div>
+        <div class="src-msg" id="src-msg"></div>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="agg.js"></script>
+  <script src="charts.js"></script>
+  <script src="edition.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

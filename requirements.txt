@@ -1,0 +1,9 @@
+# Bibliothèques du Tracker (mêmes versions sur Mac et Windows). Python 3.9 à 3.12.
+#   Mac     : ./venv/bin/python -m pip install -r requirements.txt
+#   Windows : .\venv\Scripts\python -m pip install -r requirements.txt   (fait par packaging\build_free.ps1)
+PySide6==6.10.3
+numpy==2.0.2
+# fuseaux horaires (heures ET des mains PokerStars -> UTC) : Windows n'a pas de base système
+tzdata==2026.6
+# construction de l'application (packaging/)
+pyinstaller==6.22.3

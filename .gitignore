@@ -1,0 +1,25 @@
+# Environnement Python
+venv/
+__pycache__/
+*.pyc
+
+# Éditeur et macOS
+.idea/
+.DS_Store
+
+# Données personnelles (mains importées, tags et notes) : ne jamais les mettre dans git
+hands.sqlite
+hands.sqlite-*
+tracker_user.sqlite
+tracker_settings.json
+
+# Caches recalculés automatiquement
+tracker_cache.pkl
+tracker_ev.pkl
+
+# Module payant (non publié) : chargé seulement s'il est présent, voir extensions.py
+premium/
+
+# Construction de l'appli (packaging/build_free.sh, packaging\build_free.ps1)
+build/
+dist/
