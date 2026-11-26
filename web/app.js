@@ -299,11 +299,11 @@
 
   // ---------------- navigation ----------------
   const TITLES = { dashboard: "Dashboard", tournaments: "Tournois", sessions: "Sessions", calendar: "Calendrier", hands: "Mains", stats: "Stats", tournament: "" };
-  /* Édition (gratuite / pro, voir extensions.py). Un module (ex. premium/web/pushfold.js) ajoute ses pages avec
+  /* Édition (standard, ou étendue par des modules optionnels : voir extensions.py). Un module (ex. extras/web/pushfold.js) ajoute ses pages avec
      Tracker.addView(nom, { title, render(list), standalone, onStart(hash) }) après avoir inséré son lien de menu
      (#nav a[data-view=nom]) et sa section (#view-nom) ; il trouve les outils de la page dans Tracker.ui.
      standalone : page sans filtres ni données (render() sans argument). */
-  const ED = window.TrackerEdition || { edition: "free", features: [], scripts: [] };
+  const ED = window.TrackerEdition || { edition: "standard", features: [], scripts: [] };
   const VIEWS = {};
   window.Tracker = Object.assign({}, ED, {
     has: (f) => ED.features.includes(f),

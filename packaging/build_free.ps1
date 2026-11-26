@@ -4,7 +4,7 @@
 #   ... build_free.ps1 -Console   version de dépannage : une fenêtre console affiche les messages en direct
 #
 # Au premier lancement, crée l'environnement Python (dossier venv) et installe les bibliothèques (requirements.txt).
-# Le dossier premium\ n'est pas inclus (vérifié à la fin). L'appli n'est pas signée : au premier lancement, Windows
+# Le dossier extras\ (modules optionnels) n'est pas inclus (vérifié à la fin). L'appli n'est pas signée : au premier lancement, Windows
 # affiche « Windows a protégé votre ordinateur » -> « Informations complémentaires » -> « Exécuter quand même ».
 param([string]$Version = "", [switch]$Console)
 $ErrorActionPreference = "Stop"
@@ -44,9 +44,9 @@ $env:TRACKER_ICON = (Resolve-Path "$Work\HandEdge.ico").Path
 & $Py -m PyInstaller --noconfirm --clean --log-level WARN --distpath dist --workpath "$Work\pyi" packaging\tracker.spec
 Check "PyInstaller"
 
-Step "vérification : aucun code premium dans l'appli"
-$bad = Get-ChildItem -Recurse "dist\HandEdge" | Where-Object { $_.FullName -match '\\premium(\\|$)|pf_review|tracker_pf|pushfold_|range_equity' }
-if ($bad) { $bad | ForEach-Object { $_.FullName }; throw "Du code ou des tables premium sont dans l'appli gratuite" }
+Step "vérification : aucun module optionnel (extras\) dans l'appli"
+$bad = Get-ChildItem -Recurse "dist\HandEdge" | Where-Object { $_.FullName -match '\\extras(\\|$)|pf_review|tracker_pf|pushfold_|range_equity' }
+if ($bad) { $bad | ForEach-Object { $_.FullName }; throw "Un module optionnel (extras\) ou ses tables sont dans l'appli" }
 
 Step "vérification : fuseaux horaires (tzdata) embarqués"
 if (-not (Test-Path "dist\HandEdge\_internal\tzdata\zoneinfo\America\New_York")) { throw "tzdata absent de l'appli : les heures PokerStars seraient fausses" }

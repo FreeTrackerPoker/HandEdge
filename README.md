@@ -103,13 +103,7 @@ Pour tester sans tes propres mains : `./venv/bin/python tools/demo_data.py <doss
 - Mac : `./packaging/build_free.sh` → `dist/HandEdge-<version>.dmg`
 - Windows : `powershell -ExecutionPolicy Bypass -File packaging\build_free.ps1` → `dist\HandEdge-<version>-windows.zip`
 
-La version est lue dans `version.py`.
-
-## Modèle open core
-
-Tout ce qui est dans ce dépôt est libre et gratuit, et le restera. Des fonctionnalités payantes pourront s'ajouter
-plus tard dans un module séparé, non publié ici (voir `extensions.py` : l'application le charge seulement s'il est
-présent). Les versions téléchargeables gratuites sont construites à partir de ce dépôt seul.
+La version est lue dans `version.py`. Les fichiers à télécharger sont construits à partir de ce dépôt.
 
 ## Licence
 

@@ -2,7 +2,7 @@
 Situations push/fold du héros, lues dans les mains (aucun calcul de solveur ici).
 
 Fait partie du cœur gratuit : la base de mains (hand_db) enregistre ces situations à l'import, si bien que le
-module premium (revue push/fold, solveur) les trouve déjà prêtes, sans réimport, quand il est activé.
+module push/fold (extras/ : revue, solveur) les trouve déjà prêtes, sans réimport, quand il est activé.
 """
 import math
 

@@ -5,7 +5,7 @@ Lancement : ./venv/bin/python tracker_server.py   (ouvre http://localhost:8765 d
 Options   : --port 8765  --folder <dossier d'historiques>  --no-browser
             (sans --folder : toutes les salles trouvées sur la machine, voir rooms.find_sources)
 
-Bibliothèque standard uniquement. La base hands.sqlite est partagée avec l'app Qt (premium/pushfold_gui.py) et mise à jour
+Bibliothèque standard uniquement. La base hands.sqlite est partagée avec l'app Qt (extras/pushfold_gui.py) et mise à jour
 en arrière-plan au démarrage puis toutes les 2 minutes (ou via POST /api/refresh).
 """
 import argparse
@@ -78,7 +78,7 @@ class State:
         self.last_error = ""
         self.wake = threading.Event()
         self.force = False             # reconstruire même sans fichier modifié (sources changées)
-        self.ext = None                # extensions chargées (premium), voir start()
+        self.ext = None                # modules optionnels chargés (extras/), voir start()
         self.auto = False              # sources re-détectées à chaque tour (voir start)
         self.progress = {"phase": ""}  # étape en cours, pour la page : import / index / ev (+ done, todo, label)
 
@@ -179,14 +179,14 @@ def make_handler(state, ext=None):
         def __init__(self, *a, **kw):
             super().__init__(*a, directory=WEB, **kw)
 
-        def translate_path(self, path):               # /premium/… : fichiers web du module premium
-            if ext.web_dir and urlparse(path).path.startswith("/premium/"):
+        def translate_path(self, path):               # /extras/… : fichiers web des modules optionnels
+            if ext.web_dir and urlparse(path).path.startswith("/extras/"):
                 rel = super().translate_path(path)[len(WEB):].lstrip(os.sep)
-                return os.path.join(ext.web_dir, rel[len("premium"):].lstrip(os.sep))
+                return os.path.join(ext.web_dir, rel[len("extras"):].lstrip(os.sep))
             return super().translate_path(path)
 
         def send_ext(self, fn, *args):
-            """Réponse d'une route du module premium ; une erreur dedans renvoie 500 sans couper le serveur."""
+            """Réponse d'une route d'un module optionnel ; une erreur dedans renvoie 500 sans couper le serveur."""
             try:
                 result = fn(state, *args)
             except Exception as e:

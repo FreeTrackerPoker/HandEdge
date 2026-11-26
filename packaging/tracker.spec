@@ -1,6 +1,6 @@
 # Recette PyInstaller de l'application HandEdge (lancée par packaging/build_free.sh sur Mac ou
 # packaging\build_free.ps1 sous Windows, pas directement).
-# Version gratuite : le paquet premium/ (push/fold, tables d'équité) est exclu, il n'est pas du tout dans l'appli.
+# Le paquet extras/ (modules optionnels : push/fold et ses tables d'équité) est exclu de l'appli.
 #   Mac     : dist/HandEdge.app
 #   Windows : dist/HandEdge/HandEdge.exe (+ dossier _internal à garder à côté)
 import os
@@ -24,7 +24,7 @@ a = Analysis(
     datas=[(os.path.join(ROOT, "web"), "web")]               # servi par tracker_server (paths.resource("web"))
           + collect_data_files("tzdata"),                    # base des fuseaux horaires (zoneinfo)
     hiddenimports=["rooms.winamax", "rooms.pokerstars", "tzdata"],
-    excludes=["premium", "tkinter", "matplotlib", "PyQt6", "IPython"],
+    excludes=["extras", "tkinter", "matplotlib", "PyQt6", "IPython"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)

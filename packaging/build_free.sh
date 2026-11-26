@@ -3,7 +3,7 @@
 #
 #   ./packaging/build_free.sh            (version lue dans version.py, seul endroit à changer avant une sortie)
 #
-# Le dossier premium/ n'est pas inclus (vérifié à la fin). L'appli n'est pas signée par un compte Apple
+# Le dossier extras/ (modules optionnels) n'est pas inclus (vérifié à la fin). L'appli n'est pas signée par un compte Apple
 # Developer : au premier lancement, macOS demande une autorisation (Réglages > Confidentialité et sécurité >
 # « Ouvrir quand même »).
 set -e
@@ -31,9 +31,9 @@ TRACKER_VERSION="$VERSION" TRACKER_ICON="$PWD/$WORK/HandEdge.icns" \
   "$PY" -m PyInstaller --noconfirm --clean --log-level WARN --distpath dist --workpath "$WORK/pyi" packaging/tracker.spec
 rm -rf dist/HandEdge                                   # dossier intermédiaire : seul HandEdge.app compte
 
-echo "== vérification : aucun code premium dans l'appli"
-if find dist/HandEdge.app | grep -E "/premium(/|$)|pf_review|tracker_pf|pushfold_|range_equity" ; then
-  echo "ERREUR : du code ou des tables premium sont dans l'appli gratuite"; exit 1
+echo "== vérification : aucun module optionnel (extras/) dans l'appli"
+if find dist/HandEdge.app | grep -E "/extras(/|$)|pf_review|tracker_pf|pushfold_|range_equity" ; then
+  echo "ERREUR : un module optionnel (extras/) ou ses tables sont dans l'appli"; exit 1
 fi
 
 echo "== vérification : fuseaux horaires (tzdata) embarqués"
