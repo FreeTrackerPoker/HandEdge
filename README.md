@@ -116,8 +116,7 @@ présent). Les versions téléchargeables gratuites sont construites à partir d
 Copyright (C) 2026 FreeTrackerPoker
 
 Ce programme est un logiciel libre : tu peux le redistribuer et le modifier selon les termes de la licence publique
-générale GNU (GPL), version 3, publiée par la Free Software Foundation. Il est distribué SANS AUCUNE GARANTIE.
-Voir le fichier [LICENSE](LICENSE).
+générale GNU (GPL), version 3, publiée par la Free Software Foundation.
 
 Bibliothèques utilisées : PySide6 / Qt (LGPL-3.0), numpy (BSD-3-Clause), tzdata (Apache-2.0) et, pour la
 construction seulement, PyInstaller (GPL-2.0 avec exception).
