@@ -40,6 +40,11 @@ echo "== vérification : fuseaux horaires (tzdata) embarqués"
 [ -e dist/HandEdge.app/Contents/Resources/tzdata/zoneinfo/America/New_York ] || [ -e dist/HandEdge.app/Contents/Frameworks/tzdata/zoneinfo/America/New_York ] \
   || { echo "ERREUR : tzdata absent de l'appli"; exit 1; }
 
+echo "== vérification : moteur d'affichage Qt (QtWebEngineProcess) embarqué"
+# sans lui l'appli plante au lancement (arrivé avec la 0.2.2, construite avec un venv qui était un lien symbolique)
+[ -x dist/HandEdge.app/Contents/Frameworks/PySide6/Qt/lib/QtWebEngineCore.framework/Helpers/QtWebEngineProcess.app/Contents/MacOS/QtWebEngineProcess ] \
+  || { echo "ERREUR : QtWebEngineProcess absent de l'appli (le venv ne doit pas être un lien symbolique)"; exit 1; }
+
 echo "== image disque (.dmg)"
 mkdir -p "$WORK/dmg"
 cp -R dist/HandEdge.app "$WORK/dmg/"
