@@ -4,7 +4,8 @@ d'écran du site et pour tester HandEdge sans ses propres mains.
 
     ./venv/bin/python tools/demo_data.py <dossier de sortie> [--graine 7]
 
-Le simulateur joue des parties complètes à 3 joueurs (Expresso et MTT « TRIDENT SPACE KO » à tables de 3) avec de
+Le simulateur joue des parties complètes à 3 joueurs (Expresso, Expresso Nitro et plusieurs MTT à tables de 3, avec
+ou sans primes KO ; noms de MTT inventés, sauf TRIDENT SPACE KO) avec de
 vraies cartes, des décisions simples mais crédibles, tapis, abattages, pots secondaires et primes, et écrit chaque
 main au format exact des historiques Winamax (mêmes lignes que les vrais fichiers). HandEdge les importe donc
 comme de vraies mains : toutes les pages (résultats, sessions, stats, replayer, EV all-in) sont cohérentes.
@@ -31,7 +32,16 @@ LEVELS = [(10, 20), (15, 30), (20, 40), (30, 60), (40, 80), (50, 100), (60, 120)
           (150, 300), (200, 400), (250, 500), (300, 600), (400, 800), (500, 1000), (600, 1200), (800, 1600),
           (1000, 2000), (1250, 2500), (1500, 3000), (2000, 4000), (2500, 5000)]
 LEVELS_TEXT = "Levels : [" + ",".join(f"{a}-{b}:0:90:holdem-no-limit" for a, b in LEVELS) + "]"
-EXPRESSO = [(0.25, "0.23€ + 0.02€"), (0.50, "0.46€ + 0.04€"), (1.0, "0.93€ + 0.07€")]
+EXPRESSO = [(0.25, "0.23€ + 0.02€"), (0.50, "0.46€ + 0.04€"), (1.0, "0.93€ + 0.07€"), (2.0, "1.86€ + 0.14€")]
+# Sit & Go à 3 : (nom, durée d'un niveau en s, poids des buy-ins de EXPRESSO, poids du format)
+SNG_FORMATS = [("Expresso", 180, [40, 35, 20, 5], 70), ("Expresso Nitro", 120, [30, 40, 25, 5], 30)]
+# MTT (noms inventés, sauf TRIDENT SPACE KO) : (nom, buy-in total, KO ?, champ min-max, durée d'un niveau, poids)
+MTT_FORMATS = [("TRIDENT SPACE KO", 1.0, True, (320, 1150), 240, 30),
+               ("NIGHT TURBO", 0.5, False, (400, 1500), 180, 20),
+               ("DEEP STACK", 2.0, False, (150, 600), 360, 15),
+               ("MYSTERY KO", 5.0, True, (90, 350), 300, 15),
+               ("FREEZEOUT 10", 10.0, False, (60, 250), 360, 8),
+               ("SUNDAY MAIN KO", 3.0, True, (500, 2000), 300, 12)]
 EXPRESSO_MULT = [(2, 70), (4, 15), (6, 8), (10, 5), (25, 1.5), (100, 0.5)]
 
 SYL = ["ka", "ri", "to", "mo", "lu", "na", "ze", "po", "ki", "ra", "vo", "li", "su", "fe", "do", "ma", "ti", "ga", "be"]
@@ -360,7 +370,8 @@ def next_button(players, button):
 # Tournois
 # --------------------------------------------------------------------------------------
 def play_expresso(rng, start, skill):
-    price, buyin_txt = rng.choices(EXPRESSO, weights=[45, 35, 20])[0]
+    name, level_s, price_w, _ = rng.choices(SNG_FORMATS, weights=[f[3] for f in SNG_FORMATS])[0]
+    price, buyin_txt = rng.choices(EXPRESSO, weights=price_w)[0]
     tid = rng.randint(1_200_000_000, 1_999_999_999)
     hid = rng.randint(10 ** 18, 9 * 10 ** 18)
     used = set()
@@ -372,11 +383,11 @@ def play_expresso(rng, start, skill):
     t, hands, place = start, [], None
     n = 1
     while sum(p["stack"] > 0 for p in players) > 1 and n < 250:
-        lvl = min(int((t - start).total_seconds() // 180), len(LEVELS) - 1)
+        lvl = min(int((t - start).total_seconds() // level_s), len(LEVELS) - 1)
         sb, bb = LEVELS[lvl]
-        header = (f'Winamax Poker - Tournament "Expresso" buyIn: {buyin_txt} level: {lvl + 1} - HandId: #{hid}-{n}-'
+        header = (f'Winamax Poker - Tournament "{name}" buyIn: {buyin_txt} level: {lvl + 1} - HandId: #{hid}-{n}-'
                   f'{int(t.timestamp())} - Holdem no limit ({sb}/{bb}) - {t:%Y/%m/%d %H:%M:%S} UTC')
-        table = f"Table: 'Expresso({tid})#0' 3-max (real money) Seat #{button} is the button"
+        table = f"Table: '{name}({tid})#0' 3-max (real money) Seat #{button} is the button"
         h = HandSim(rng, players, button, sb, bb, 0, skill)
         text, busted, _ = h.play(header, table, lambda p: f"Seat {p['seat']}: {p['name']} ({p['stack']})")
         hands.append(text)
@@ -392,21 +403,25 @@ def play_expresso(rng, start, skill):
     mult = rng.choices([m for m, _ in EXPRESSO_MULT], weights=[w for _, w in EXPRESSO_MULT])[0]
     prize = mult * price if place == 1 else 0.0
     played = int((t - start).total_seconds()) + 25
-    summary = [f"Winamax Poker - Tournament summary : Expresso({tid})", f"Player : {HERO}", f"Buy-In : {buyin_txt}",
-               "Registered players : 3", "Mode : sng", "Type : sitngo", "Speed : turbo", "Flight ID : 0", LEVELS_TEXT,
+    summary = [f"Winamax Poker - Tournament summary : {name}({tid})", f"Player : {HERO}", f"Buy-In : {buyin_txt}",
+               "Registered players : 3", "Mode : sng", "Type : sitngo", f"Speed : {'nitro' if level_s < 180 else 'turbo'}", "Flight ID : 0", LEVELS_TEXT,
                f"Prizepool : {money(mult * price)}", f"Tournament started {start:%Y/%m/%d %H:%M:%S} UTC",
                f"You played {played // 60}min {played % 60}s ", f"You finished in {ordinal(place)} place"]
     if prize:
         summary.append(f"You won {money(prize)}")
-    return {"name": "Expresso", "tid": tid, "start": start, "end": start + timedelta(seconds=played), "hands": hands,
+    return {"name": name, "tid": tid, "start": start, "end": start + timedelta(seconds=played), "hands": hands,
             "summary": summary, "buyin": price, "won": prize, "place": place}
 
 
-def play_trident(rng, start, skill):
-    """MTT KO à tables de 3 (comme le vrai TRIDENT SPACE KO) : on joue la table du héros ; les adversaires éliminés
-    sont remplacés (rééquilibrage) ; place finale d'après la taille du champ restant."""
-    buyin_txt, price = "0.40€ + 0.50€ + 0.10€", 1.0
-    field = rng.randint(320, 1150)
+def play_mtt(rng, start, skill):
+    """MTT à tables de 3 (comme le vrai TRIDENT SPACE KO), avec ou sans primes : on joue la table du héros ; les
+    adversaires éliminés sont remplacés (rééquilibrage) ; place finale d'après la taille du champ restant."""
+    tname, price, ko, (fmin, fmax), level_s, _ = rng.choices(MTT_FORMATS, weights=[f[5] for f in MTT_FORMATS])[0]
+    rake = round(price * 0.1, 2)
+    b0 = round(price * 0.5, 2) if ko else 0.0                          # prime de départ sur chaque tête
+    to_pool = round(price - rake - b0, 2)                              # part du buy-in qui va au prize pool
+    buyin_txt = f"{money(to_pool)} + {money(b0)} + {money(rake)}" if ko else f"{money(to_pool)} + {money(rake)}"
+    field = rng.randint(fmin, fmax)
     tid = rng.randint(1_100_000_000, 1_199_999_999)
     hid = rng.randint(10 ** 18, 9 * 10 ** 18)
     table_no = rng.randint(1, field // 3)
@@ -418,23 +433,25 @@ def play_trident(rng, start, skill):
     def newcomer(seat, n):
         avg = 500 * field / remaining(n)
         return {"name": fake_name(rng, used), "stack": max(200, int(avg * rng.lognormvariate(0, 0.5))), "seat": seat,
-                "bounty": round(0.5 * (1 + rng.random() * n / 35), 2)}
+                "bounty": round(b0 * (1 + rng.random() * n / 35), 2)}
 
     seats = rng.sample([1, 2, 3], 3)
-    players = [{"name": HERO, "stack": 500, "seat": seats[0], "bounty": 0.5}] + \
-              [{"name": fake_name(rng, used), "stack": 500, "seat": s, "bounty": 0.5} for s in seats[1:]]
+    players = [{"name": HERO, "stack": 500, "seat": seats[0], "bounty": b0}] + \
+              [{"name": fake_name(rng, used), "stack": 500, "seat": s, "bounty": b0} for s in seats[1:]]
     players.sort(key=lambda p: p["seat"])
     button, t, hands, n, cash_bounty, place = rng.choice([1, 2, 3]), start, [], 1, 0.0, None
     cap = rng.randint(95, 140)
     while n <= cap:
-        lvl = min(int((t - start).total_seconds() // 240), len(LEVELS) - 1)
+        lvl = min(int((t - start).total_seconds() // level_s), len(LEVELS) - 1)
         sb, bb = LEVELS[lvl]
         ante = max(1, int(bb * 0.15))
-        header = (f'Winamax Poker - Tournament "TRIDENT SPACE KO" buyIn: {buyin_txt} level: {lvl + 1} - HandId: #{hid}-'
+        header = (f'Winamax Poker - Tournament "{tname}" buyIn: {buyin_txt} level: {lvl + 1} - HandId: #{hid}-'
                   f'{n}-{int(t.timestamp())} - Holdem no limit ({ante}/{sb}/{bb}) - {t:%Y/%m/%d %H:%M:%S} UTC')
-        table = f"Table: 'TRIDENT SPACE KO({tid})#{table_no:04d}' 3-max (real money) Seat #{button} is the button"
+        table = f"Table: '{tname}({tid})#{table_no:04d}' 3-max (real money) Seat #{button} is the button"
         h = HandSim(rng, players, button, sb, bb, ante, skill)
-        text, busted, hero_ko = h.play(header, table, lambda p: f"Seat {p['seat']}: {p['name']} ({p['stack']}, {money(p['bounty'])} bounty)")
+        seat_line = ((lambda p: f"Seat {p['seat']}: {p['name']} ({p['stack']}, {money(p['bounty'])} bounty)") if ko
+                     else (lambda p: f"Seat {p['seat']}: {p['name']} ({p['stack']})"))
+        text, busted, hero_ko = h.play(header, table, seat_line)
         hands.append(text)
         if HERO in busted:
             place = max(2, remaining(n))
@@ -442,7 +459,7 @@ def play_trident(rng, start, skill):
         hero = next(p for p in players if p["name"] == HERO)
         for name in busted:                                          # primes progressives : moitié en cash, moitié sur la tête
             victim = next(p for p in players if p["name"] == name)
-            if name in hero_ko:
+            if ko and name in hero_ko:
                 cash_bounty += victim["bounty"] / 2
                 hero["bounty"] = round(hero["bounty"] + victim["bounty"] / 2, 2)
             i = players.index(victim)
@@ -452,22 +469,22 @@ def play_trident(rng, start, skill):
         button = next_button(players, button)
     if place is None:                                                # le héros a tenu jusqu'au bout de la simulation
         place = rng.choices([1, 2, 3, 4, 5, 6, 8, 10, 14, 20], weights=[6, 6, 7, 8, 8, 9, 10, 12, 14, 20])[0]
-        if place == 1:
+        if place == 1 and ko:
             cash_bounty += next(p for p in players if p["name"] == HERO)["bounty"]
     paid = max(3, int(field * 0.15))
-    pool = round(field * 0.40, 2)
+    pool = round(field * to_pool, 2)
     weights = [1 / (k ** 0.95) for k in range(1, paid + 1)]
     prize = round(pool * weights[place - 1] / sum(weights), 2) if place <= paid else 0.0
-    if 0 < prize < 1.2:
-        prize = 1.2
+    if 0 < prize < price * 1.2:
+        prize = round(price * 1.2, 2)
     played = int((t - start).total_seconds()) + 30
     won = " + ".join(x for x in ([money(prize)] if prize else []) + ([f"Bounty {money(round(cash_bounty, 2))}"] if cash_bounty >= 0.01 else []))
-    summary = [f"Winamax Poker - Tournament summary : TRIDENT SPACE KO({tid})", f"Player : {HERO}", f"Buy-In : {buyin_txt}",
-               f"Registered players : {field}", "Mode : tt", "Type : knockout", "Speed : turbo", "Flight ID : 0",
+    summary = [f"Winamax Poker - Tournament summary : {tname}({tid})", f"Player : {HERO}", f"Buy-In : {buyin_txt}",
+               f"Registered players : {field}", "Mode : tt", f"Type : {'knockout' if ko else 'normal'}", "Speed : turbo", "Flight ID : 0",
                f"Prizepool : {money(pool)}", f"Tournament started {start:%Y/%m/%d %H:%M:%S} UTC",
                f"You played {played // 3600 and str(played // 3600) + 'h ' or ''}{played % 3600 // 60}min {played % 60}s ",
                f"You finished in {ordinal(place)} place"] + ([f"You won {won}"] if won else [])
-    return {"name": "TRIDENT SPACE KO", "tid": tid, "start": start, "end": start + timedelta(seconds=played),
+    return {"name": tname, "tid": tid, "start": start, "end": start + timedelta(seconds=played),
             "hands": hands, "summary": summary, "buyin": price, "won": prize + cash_bounty, "place": place}
 
 
@@ -485,7 +502,7 @@ def build(out, seed=7, first=datetime(2025, 11, 24), last=datetime(2026, 11, 22)
             k = rng.randint(3, 9)
             t = start
             for _ in range(k):
-                kind = "mtt" if rng.random() < 0.22 else "sng"
+                kind = "mtt" if rng.random() < 0.4 else "sng"
                 slots.append((t, kind))
                 t += timedelta(minutes=rng.randint(4, 11) if kind == "sng" else rng.randint(2, 6))
         d += timedelta(days=1)
@@ -495,7 +512,7 @@ def build(out, seed=7, first=datetime(2025, 11, 24), last=datetime(2026, 11, 22)
     by_kind = {"sng": [0.0, 0.0], "mtt": [0.0, 0.0]}                       # [profit, investi] par format
     for i, (t, kind) in enumerate(slots):
         progress = i / max(1, len(slots) - 1)
-        cands = [(play_trident if kind == "mtt" else play_expresso)(rng, t, skill=1.0) for _ in range(3)]
+        cands = [(play_mtt if kind == "mtt" else play_expresso)(rng, t, skill=1.0) for _ in range(3)]
         pk, ik = by_kind[kind]
         target = target_roi[kind] * (ik + cands[0]["buyin"]) * (0.4 + 0.6 * progress)  # chaque format monte doucement
         wave = (4 if kind == "sng" else 3) * math.sin(progress * 9 + (0 if kind == "sng" else 2))  # hauts et bas
