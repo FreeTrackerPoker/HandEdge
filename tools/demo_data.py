@@ -506,23 +506,33 @@ def build(out, seed=7, first=datetime(2025, 11, 24), last=datetime(2026, 11, 22)
                 slots.append((t, kind))
                 t += timedelta(minutes=rng.randint(4, 11) if kind == "sng" else rng.randint(2, 6))
         d += timedelta(days=1)
-    # 2. on simule ~3 tournois candidats par créneau, puis on choisit dans l'ordre pour suivre une courbe cible
+    # 2. on simule ~4 tournois candidats par créneau, puis on choisit dans l'ordre pour suivre une courbe cible
     print(f"{len(slots)} tournois à placer, simulation des candidats…", flush=True)
     chosen, profit, invested = [], 0.0, 0.0
-    by_kind = {"sng": [0.0, 0.0], "mtt": [0.0, 0.0]}                       # [profit, investi] par format
+    by_kind = {"sng": [0.0, 0.0], "mtt": [0.0, 0.0]}                       # [profit, investi] par type
+    by_fmt = {}                                                              # [profit, investi] par tournoi
+    last = {}                                                                # dernier tournoi choisi, par type
     for i, (t, kind) in enumerate(slots):
         progress = i / max(1, len(slots) - 1)
-        cands = [(play_mtt if kind == "mtt" else play_expresso)(rng, t, skill=1.0) for _ in range(3)]
+        cands = [(play_mtt if kind == "mtt" else play_expresso)(rng, t, skill=1.0) for _ in range(4)]
         pk, ik = by_kind[kind]
         target = target_roi[kind] * (ik + cands[0]["buyin"]) * (0.4 + 0.6 * progress)  # chaque format monte doucement
         wave = (4 if kind == "sng" else 3) * math.sin(progress * 9 + (0 if kind == "sng" else 2))  # hauts et bas
-        dev = lambda c: abs(pk + c["won"] - c["buyin"] - target - wave)
+        def dev(c):                                                           # écart à la courbe du type ET du tournoi
+            pf, inf = by_fmt.get(c["name"], (0.0, 0.0))
+            fmt_target = target_roi[kind] * (inf + c["buyin"]) * (0.4 + 0.6 * progress)
+            repeat = 2.0 if c["name"] == last.get(kind) else 0.0                # varier les tournois d'affilée
+            return abs(pk + c["won"] - c["buyin"] - target - wave) + abs(pf + c["won"] - c["buyin"] - fmt_target) + repeat
         cands.sort(key=dev)
         near = [c for c in cands if dev(c) < 8]                               # un peu de hasard, sans sortir de la courbe
         c = cands[0] if rng.random() < 0.8 or not near else rng.choice(near)
         chosen.append(c)
         by_kind[kind][0] += c["won"] - c["buyin"]
         by_kind[kind][1] += c["buyin"]
+        last[kind] = c["name"]
+        f = by_fmt.setdefault(c["name"], [0.0, 0.0])
+        f[0] += c["won"] - c["buyin"]
+        f[1] += c["buyin"]
         profit += c["won"] - c["buyin"]
         invested += c["buyin"]
         if i % 100 == 0:
@@ -540,6 +550,8 @@ def build(out, seed=7, first=datetime(2025, 11, 24), last=datetime(2026, 11, 22)
     print(f"{len(chosen)} tournois, {n_hands} mains · profit {profit:+.2f} € · ROI {profit / invested:+.1%} -> {out}")
     for k, (p, inv) in by_kind.items():
         print(f"  {k} : profit {p:+.2f} € · ROI {p / inv:+.1%}")
+    for k, (p, inv) in sorted(by_fmt.items(), key=lambda x: -x[1][1]):
+        print(f"    {k} : profit {p:+.2f} € · ROI {p / inv:+.1%}")
 
 
 if __name__ == "__main__":
