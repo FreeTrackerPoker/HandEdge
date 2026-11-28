@@ -41,7 +41,7 @@
   const kindShort = { sng: "SnG", mtt: "MTT", cash: "Cash" };
   /* types et vitesses de tournoi tels que les salles les écrivent -> français ("" = rien à afficher) */
   const TYPE_FR = { knockout: "KO", sitngo: "", normal: "", madtilt: "Expresso", flight: "flight", doubleornothing: "Double or Nothing" };
-  const SPEED_FR = { normal: "vitesse normale", semiturbo: "semi-turbo", turbo: "turbo", hyper: "hyper-turbo", "super-turbo": "super-turbo" };
+  const SPEED_FR = { normal: "vitesse normale", semiturbo: "semi-turbo", turbo: "turbo", hyper: "hyper-turbo", "super-turbo": "super-turbo", nitro: "nitro" };
 
   // ---------------- état ----------------
   const saved = JSON.parse(localStorage.getItem("tracker.filters") || "{}");
@@ -58,6 +58,7 @@
     cal: localStorage.getItem("tracker.cal") || "last",
     tl: { sort: { key: "date", asc: false }, search: "", limit: 150 },
     ss: { sort: { key: "date", asc: false }, limit: 60, open: null },
+    cg: { sort: { key: "date", asc: false }, limit: 100, curve: localStorage.getItem("tracker.cgcurve") || "eur" },
   };
   // filtres passés dans l'adresse (#kind=mtt&period=365&curve=bb) : pratique pour garder une vue en favori
   for (const [k, v] of new URLSearchParams(location.hash.slice(1))) {
@@ -120,13 +121,15 @@
     const byRoom = ts.filter((t) => !f.room || t.room === f.room);
     const kinds = ["sng", "mtt", "cash"].filter((k) => byRoom.some((t) => t.kind === k));
     options($("#f-kind"), kinds.map((k) => [k, A.KINDS[k]]), f.kind, NARROW.matches ? "Types" : "Tous les types");
-    const byKind = byRoom.filter((t) => !f.kind || t.kind === f.kind);
+    const kindHere = state.current === "cash" ? "cash" : f.kind;      // page Cash game : type forcément cash
+    const byKind = byRoom.filter((t) => !kindHere || t.kind === kindHere);
     const names = [...count(byKind, (t) => t.name)].sort((a, b) => b[1] - a[1]);
     options($("#f-name"), names.map(([n, c]) => [n, `${n}  (${c})`]), f.name, NARROW.matches ? "Formats" : "Tous les formats");
     const byName = byKind.filter((t) => !f.name || t.name === f.name);
     const buyins = [...count(byName.filter((t) => t.kind !== "cash"), (t) => t.buyin)].sort((a, b) => a[0] - b[0]);
     options($("#f-buyin"), buyins.map(([b, c]) => [b, `${buyinTxt(b)}  (${c})`]), f.buyin, NARROW.matches ? "Buy-ins" : "Tous les buy-ins");
-    $("#f-buyin").hidden = f.kind === "cash";
+    $("#f-buyin").hidden = f.kind === "cash" || state.current === "cash";
+    $("#f-kind").hidden = state.current === "cash";
     $("#f-reset").hidden = f.period === "all" && !f.room && !f.kind && !f.name && f.buyin === "";
   }
 
@@ -134,11 +137,10 @@
   function renderKpis(s, list) {
     const days = new Set(list.map((t) => A.ymd(local(t)))).size;
     const tiles = [
-      { lbl: "Profit", val: `<span class="${cls(s.profit)}">${seur(s.profit)}</span>`, hint: s.cash && s.n ? `dont cash ${seur(s.cashProfit)}` : `${numFmt.format(days)} jours joués`, main: true },
+      { lbl: "Profit", val: `<span class="${cls(s.profit)}">${seur(s.profit)}</span>`, hint: s.fee ? `dont rake ${seur(-s.fee)}` : `${numFmt.format(days)} jours joués`, main: true },
       { lbl: "ROI", val: `<span class="${cls(s.roi)}">${spct(s.roi)}</span>`, hint: s.n ? `buy-in moyen ${eur(s.avgBuyin)}` : "—" },
       { lbl: "Tournois", val: numFmt.format(s.n) + (s.cash ? `<span class="muted" style="font-size:14px"> + ${s.cash} cash</span>` : ""), hint: `${numFmt.format(s.hands)} mains` + (s.reentries ? ` · ${s.reentries} ré-entrée${s.reentries > 1 ? "s" : ""}` : "") },
-      { lbl: "ITM", val: pct(s.itmRate), hint: s.avgPlace ? `place moyenne ${s.avgPlace.toFixed(1).replace(".", ",")}` : "—" },
-      { lbl: "Bounties", val: eur(s.bounty), hint: s.prize ? `gains ${eur(s.prize)}` : "—" },
+      { lbl: "ITM", val: pct(s.itmRate), hint: "&nbsp;" },
       { lbl: "Profit / tournoi", val: s.n ? `<span class="${cls(s.avgProfit)}">${seur(s.avgProfit)}</span>` : "—", hint: s.bb100 !== null ? `${s.bb100 >= 0 ? "+" : "−"}${Math.abs(s.bb100).toFixed(1).replace(".", ",")} BB/100 mains` : "—" },
     ];
     $("#kpis").innerHTML = tiles.map((t) => `<div class="kpi${t.main ? " main" : ""}"><div class="lbl">${t.lbl}</div><div class="val">${t.val}</div><div class="hint">${t.hint}</div></div>`).join("");
@@ -161,12 +163,21 @@
   function renderCurve(list) {
     for (const b of $("#curve-mode").children) b.classList.toggle("on", b.dataset.v === state.curve);
     const host = $("#curve");
-    if (state.curve === "eur") {
-      const pts = A.profitCurve(list);
-      $("#curve-title").textContent = "Profit cumulé";
-      $("#curve-sub").textContent = `${numFmt.format(list.length)} parties dans l'ordre chronologique · clique sur la courbe pour ouvrir un tournoi`;
+    if (state.curve === "eur" || state.curve === "eurk") {
+      const rk = state.curve === "eurk";
+      const pts = A.profitCurve(list, rk);
+      $("#curve-title").textContent = rk ? "Profit cumulé, avec et sans rake" : "Profit cumulé";
+      if (rk) {
+        const last = pts[pts.length - 1];
+        $("#curve-sub").innerHTML = `${numFmt.format(list.length)} parties · <span class="legend"><span><i></i>réel ${seur(last.y)}</span>` +
+          `<span><i class="rk"></i>sans rake ${seur(last.y2)}</span><span>rake payé ${seur(last.y - last.y2)}</span></span>`;
+      } else {
+        $("#curve-sub").textContent = `${numFmt.format(list.length)} parties dans l'ordre chronologique · clique sur la courbe pour ouvrir un tournoi`;
+      }
       Charts.lineChart(host, pts, {
         fill: true,
+        y2: rk,
+        y2Class: "rk",
         fmtY: (v) => eurFmt0.format(v),
         onClick: (p) => p.t && openTournament(p.t.id),
         xTicks: (p, n) => dateTicks(p, n, (q) => local(q.t)),
@@ -179,7 +190,8 @@
             ${t.kind !== "cash" ? `<div class="r">Buy-in<b>${buyinOf(t)}</b></div>` : ""}
             ${res ? `<div class="r">Résultat<b>${res}</b></div>` : ""}
             <div class="r">Partie<b class="${A.offMoney(t) ? "" : cls(pr)}">${A.offMoney(t) ? "—" : seur(pr)}</b></div>
-            <div class="r">Cumul<b class="${cls(p.y)}">${seur(p.y)}</b></div>`;
+            <div class="r">Cumul<b class="${cls(p.y)}">${seur(p.y)}</b></div>` +
+            (p.y2 !== undefined ? `<div class="r">Sans rake<b style="color:#fbbf24">${seur(p.y2)}</b></div>` : "");
         },
       });
     } else {
@@ -206,6 +218,81 @@
     }
   }
 
+  // ---------------- colonnes des tableaux : choix et ordre (bouton « Colonnes », gardé dans le navigateur) ----------------
+  // Colonne : {k, t (titre), l (à gauche), lock (toujours affichée, en tête), opt (en plus : masquée au départ),
+  //            v (valeur de tri), h (HTML de la cellule), c (classe de la cellule)}. Tableaux : COL_SETS[id du <table>].
+  const COL_SETS = {};
+  const colCfg = (() => {
+    let c = {};
+    try { c = JSON.parse(localStorage.getItem("tracker.cols") || "{}") || {}; } catch { c = {}; }
+    for (const id of Object.keys(c)) if (Array.isArray(c[id])) c[id] = { hide: c[id] };      // ancien format : colonnes masquées
+    return c;
+  })();
+  const colShown = (id, c) => { const g = colCfg[id] || {}; return !!c.lock || ((g.hide || []).includes(c.k) ? false : (g.show || []).includes(c.k) ? true : !c.opt); };
+  function colsOrdered(id) {
+    const ord = (colCfg[id] || {}).order || [];
+    const rank = (c, i) => (c.lock ? i - 1e6 : ord.includes(c.k) ? ord.indexOf(c.k) : 1e3 + i);     // nouvelles colonnes : à la fin
+    return COL_SETS[id].map((c, i) => [c, rank(c, i)]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+  }
+  const colsShown = (id) => colsOrdered(id).filter((c) => colShown(id, c));
+  const colCells = (cols, x, ...more) => cols.map((c) => {
+    const k = [c.l ? "l" : "", c.c ? c.c(x) : ""].filter(Boolean).join(" ");
+    return `<td${k ? ` class="${k}"` : ""}>${c.h(x, ...more)}</td>`;
+  }).join("");
+  function openColMenu(btn) {
+    const id = btn.dataset.table, old = $("#col-menu");
+    if (old) { old.remove(); if (old.dataset.table === id) return; }
+    const menu = document.createElement("div");
+    menu.id = "col-menu"; menu.dataset.table = id;
+    const fill = () => {
+      menu.innerHTML = `<div class="col-menu-t">Coche pour afficher · glisse ou utilise les flèches pour l'ordre</div>` +
+        colsOrdered(id).filter((c) => !c.lock).map((c) => `<div class="col-it" draggable="true" data-k="${c.k}"><span class="grip" title="Glisser">⠿</span>
+          <label><input type="checkbox"${colShown(id, c) ? " checked" : ""}> ${c.t}</label>
+          <span class="mv"><button data-d="-1" title="Monter">▲</button><button data-d="1" title="Descendre">▼</button></span></div>`).join("") +
+        `<button class="col-reset">Revenir aux colonnes par défaut</button>`;
+    };
+    const commit = () => {
+      const its = [...menu.querySelectorAll(".col-it")], on = new Set(its.filter((x) => x.querySelector("input").checked).map((x) => x.dataset.k));
+      colCfg[id] = { order: its.map((x) => x.dataset.k),
+        hide: COL_SETS[id].filter((c) => !c.opt && !c.lock && !on.has(c.k)).map((c) => c.k),
+        show: COL_SETS[id].filter((c) => c.opt && on.has(c.k)).map((c) => c.k) };
+      localStorage.setItem("tracker.cols", JSON.stringify(colCfg));
+      update();
+    };
+    fill();
+    document.body.appendChild(menu);
+    const r = btn.getBoundingClientRect();
+    menu.style.top = `${Math.min(r.bottom + 6, window.innerHeight - menu.offsetHeight - 8)}px`;
+    menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 8))}px`;
+    menu.addEventListener("change", commit);
+    menu.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.classList.contains("col-reset")) {
+        delete colCfg[id]; localStorage.setItem("tracker.cols", JSON.stringify(colCfg)); fill(); update(); return;
+      }
+      const it = b.closest(".col-it"), sib = b.dataset.d === "-1" ? it.previousElementSibling : it.nextElementSibling;
+      if (!sib || !sib.classList.contains("col-it")) return;
+      if (b.dataset.d === "-1") sib.before(it); else sib.after(it);
+      commit();
+    });
+    let drag = null;
+    menu.addEventListener("dragstart", (e) => { drag = e.target.closest(".col-it"); if (!drag) return; drag.classList.add("drag"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", drag.dataset.k); });
+    menu.addEventListener("dragover", (e) => {
+      const it = e.target.closest(".col-it");
+      if (!drag || !it) return;
+      e.preventDefault();
+      if (it === drag) return;
+      const rr = it.getBoundingClientRect();
+      if (e.clientY < rr.top + rr.height / 2) it.before(drag); else it.after(drag);
+    });
+    menu.addEventListener("drop", (e) => e.preventDefault());
+    menu.addEventListener("dragend", () => { if (!drag) return; drag.classList.remove("drag"); drag = null; commit(); });
+  }
+  document.querySelectorAll(".col-btn").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openColMenu(b); }));
+  document.addEventListener("click", (e) => { const m = $("#col-menu"); if (m && e.target.isConnected && !m.contains(e.target)) m.remove(); });   // isConnected : bouton remplacé par le menu lui-même (réinitialiser)
+  window.addEventListener("scroll", (e) => { const m = $("#col-menu"); if (m && !m.contains(e.target)) m.remove(); }, true);
+
   const GROUPS = {
     name: { key: (t) => t.name, label: (k) => k, title: "Format" },
     buyin: { key: (t) => (t.kind === "cash" ? -1 : t.buyin), label: (k) => (k === -1 ? "Cash game" : buyinTxt(k)), title: "Buy-in", filter: "buyin" },
@@ -213,32 +300,38 @@
     year: { key: (t) => t.date.slice(0, 4), label: (k) => k, title: "Année", order: -1 },
     month: { key: (t) => t.date.slice(0, 7), label: (k) => `${MONTHS_LONG[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}`, title: "Mois", order: -1 },
   };
+  const bb100Txt = (x) => (x === null || x === undefined ? "—" : `<span class="${cls(x)}">${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(1).replace(".", ",")}</span>`);
   const COLS = [
-    ["count", "Parties", (g) => g.n + g.cash, (g) => numFmt.format(g.n + g.cash)],
-    ["buyin", "Buy-ins", (g) => g.buyin, (g) => (g.n ? eur(g.buyin) : "—")],
-    ["prize", "Gains", (g) => g.prize, (g) => (g.n ? eur(g.prize) : "—")],
-    ["bounty", "Bounties", (g) => g.bounty, (g) => (g.bounty ? eur(g.bounty) : "—")],
-    ["profit", "Profit", (g) => g.profit, (g) => `<span class="${cls(g.profit)}">${seur(g.profit)}</span>`],
-    ["roi", "ROI", (g) => (g.roi === null ? -1e9 : g.roi), (g) => `<span class="${cls(g.roi)}">${spct(g.roi)}</span>`],
-    ["itm", "ITM", (g) => g.itmRate ?? -1, (g) => pct(g.itmRate, 0)],
-    ["place", "Place moy.", (g) => -(g.avgPlace ?? 1e9), (g) => (g.avgPlace ? g.avgPlace.toFixed(1).replace(".", ",") : "—")],
+    { k: "count", t: "Parties", v: (g) => g.n + g.cash, h: (g) => numFmt.format(g.n + g.cash) },
+    { k: "buyin", t: "Buy-ins", v: (g) => g.buyin, h: (g) => (g.n ? eur(g.buyin) : "—") },
+    { k: "prize", t: "Gains", v: (g) => g.prize, h: (g) => (g.n ? eur(g.prize) : "—") },
+    { k: "bounty", t: "Bounties", v: (g) => g.bounty, h: (g) => (g.bounty ? eur(g.bounty) : "—") },
+    { k: "profit", t: "Profit", v: (g) => g.profit, h: (g, maxAbs) => (maxAbs ? `<span class="bar" style="width:${Math.round((40 * Math.abs(g.profit)) / maxAbs)}px;background:var(--${g.profit >= 0 ? "up" : "down"})"></span>` : "") + `<span class="${cls(g.profit)}">${seur(g.profit)}</span>` },
+    { k: "roi", t: "ROI", v: (g) => (g.roi === null ? -1e9 : g.roi), h: (g) => `<span class="${cls(g.roi)}">${spct(g.roi)}</span>` },
+    { k: "itm", t: "ITM", v: (g) => g.itmRate ?? -1, h: (g) => pct(g.itmRate, 0) },
+    { k: "place", t: "Place moy.", v: (g) => -(g.avgPlace ?? 1e9), h: (g) => (g.avgPlace ? g.avgPlace.toFixed(1).replace(".", ",") : "—") },
+    // colonnes en plus, masquées au départ
+    { k: "hands", t: "Mains", opt: 1, v: (g) => g.hands, h: (g) => numFmt.format(g.hands) },
+    { k: "avgBuyin", t: "Buy-in moyen", opt: 1, v: (g) => g.avgBuyin ?? -1, h: (g) => (g.avgBuyin ? eur(g.avgBuyin) : "—") },
+    { k: "avgProfit", t: "Profit / tournoi", opt: 1, v: (g) => g.avgProfit ?? -1e9, h: (g) => (g.avgProfit === null ? "—" : `<span class="${cls(g.avgProfit)}">${seur(g.avgProfit)}</span>`) },
+    { k: "reentries", t: "Ré-entrées", opt: 1, v: (g) => g.reentries, h: (g) => (g.reentries ? numFmt.format(g.reentries) : "—") },
+    { k: "netbb", t: "BB gagnées", opt: 1, v: (g) => g.netBB, h: (g) => `<span class="${cls(g.netBB)}">${bbTxt(g.netBB)}</span>` },
+    { k: "bb100", t: "BB / 100 mains", opt: 1, v: (g) => g.bb100 ?? -1e9, h: (g) => bb100Txt(g.bb100) },
   ];
+  COL_SETS.groups = COLS;
 
   function renderGroups(list, total) {
     for (const b of $("#group-mode").children) b.classList.toggle("on", b.dataset.v === state.group);
     const G = GROUPS[state.group];
     let rows = A.groupBy(list, G.key, G.label);
-    const col = COLS.find((c) => c[0] === state.sort.key);
+    const col = COLS.find((c) => c.k === state.sort.key) || COLS[0];
     if (G.order && state.sort.key === "count" && !state.sort.touched) rows.sort((a, b) => (a.key < b.key ? 1 : -1));
-    else rows.sort((a, b) => (col[2](a) - col[2](b)) * (state.sort.asc ? 1 : -1));
+    else rows.sort((a, b) => (col.v(a) - col.v(b)) * (state.sort.asc ? 1 : -1));
     const maxAbs = Math.max(1e-9, ...rows.map((r) => Math.abs(r.profit)));
-    const head = `<thead><tr><th>${G.title}</th>${COLS.map((c) => `<th data-k="${c[0]}" class="${state.sort.key === c[0] && (state.sort.touched || !G.order) ? "sorted" + (state.sort.asc ? " asc" : "") : ""}">${c[1]}</th>`).join("")}</tr></thead>`;
-    const body = rows.map((r) => `<tr data-k="${esc(r.key)}"><td>${esc(r.label)}</td>${COLS.map((c) => {
-      if (c[0] !== "profit") return `<td>${c[3](r)}</td>`;
-      const w = Math.round((40 * Math.abs(r.profit)) / maxAbs);
-      return `<td><span class="bar" style="width:${w}px;background:var(--${r.profit >= 0 ? "up" : "down"})"></span>${c[3](r)}</td>`;
-    }).join("")}</tr>`).join("");
-    const foot = rows.length > 1 ? `<tfoot><tr><td>Total</td>${COLS.map((c) => `<td>${c[3](total)}</td>`).join("")}</tr></tfoot>` : "";
+    const cols = colsShown("groups");
+    const head = `<thead><tr><th>${G.title}</th>${cols.map((c) => `<th data-k="${c.k}" class="${state.sort.key === c.k && (state.sort.touched || !G.order) ? "sorted" + (state.sort.asc ? " asc" : "") : ""}">${c.t}</th>`).join("")}</tr></thead>`;
+    const body = rows.map((r) => `<tr data-k="${esc(r.key)}"><td>${esc(r.label)}</td>${cols.map((c) => `<td>${c.h(r, maxAbs)}</td>`).join("")}</tr>`).join("");
+    const foot = rows.length > 1 ? `<tfoot><tr><td>Total</td>${cols.map((c) => `<td>${c.h(total)}</td>`).join("")}</tr></tfoot>` : "";
     const tbl = $("#groups");
     tbl.innerHTML = head + `<tbody>${body}</tbody>` + foot;
     tbl.querySelectorAll("th[data-k]").forEach((th) => th.addEventListener("click", () => {
@@ -285,6 +378,7 @@
     const list = A.filterTournaments(state.data.tournaments, state.f);
     if (state.current === "tournaments") return renderTournaments(list);
     if (state.current === "sessions") return renderSessions(list);
+    if (state.current === "cash") return renderCash();
     if (state.current === "calendar") return renderCalendar(list);
     if (state.current === "hands") return renderHands(list);
     if (state.current === "stats") return renderStats(list);
@@ -298,7 +392,7 @@
   }
 
   // ---------------- navigation ----------------
-  const TITLES = { dashboard: "Dashboard", tournaments: "Tournois", sessions: "Sessions", calendar: "Calendrier", hands: "Mains", stats: "Stats", tournament: "" };
+  const TITLES = { dashboard: "Dashboard", tournaments: "Tournois", cash: "Cash game", sessions: "Sessions", calendar: "Calendrier", hands: "Mains", stats: "Stats", tournament: "" };
   /* Édition (standard, ou étendue par des modules optionnels : voir extensions.py). Un module (ex. extras/web/pushfold.js) ajoute ses pages avec
      Tracker.addView(nom, { title, render(list), standalone, onStart(hash) }) après avoir inséré son lien de menu
      (#nav a[data-view=nom]) et sa section (#view-nom) ; il trouve les outils de la page dans Tracker.ui.
@@ -682,28 +776,29 @@
 
   // ---------------- liste des tournois ----------------
   const TL_COLS = [
-    { k: "date", t: "Date", l: 1, v: (t) => A.span(t) ? A.span(t)[0] : 0 },
-    { k: "name", t: "Tournoi", l: 1, v: (t) => t.name.toLowerCase() },
-    { k: "buyin", t: "Buy-in", v: (t) => t.buyin },
-    { k: "place", t: "Place", v: (t) => (t.place ? 1 - beaten(t) - t.players * 1e-9 : null) },   // classement relatif ; à égalité, plus gros champ d'abord
-    { k: "prize", t: "Gains", v: (t) => t.prize },
-    { k: "bounty", t: "Bounties", v: (t) => t.bounty },
-    { k: "profit", t: "Profit", v: (t) => A.profitOf(t) },
-    { k: "hands", t: "Mains", v: (t) => t.hands },
-    { k: "dur", t: "Durée", v: (t) => minutesOf(t) },
+    { k: "date", t: "Date", l: 1, lock: 1, v: (t) => A.span(t) ? A.span(t)[0] : 0,
+      h: (t, compact) => (compact ? timeTxt(local(t)) : `${shortDate(local(t))} <span class="dim">${timeTxt(local(t))}</span>`) },
+    { k: "name", t: "Tournoi", l: 1, lock: 1, v: (t) => t.name.toLowerCase(),
+      h: (t) => `${multiRoom() ? `<span class="room-tag ${esc(t.room)}" title="${esc(roomLabel(t.room))}">${ROOM_SHORT[t.room] || "?"}</span>` : ""}<span class="kind-tag ${t.kind}">${kindShort[t.kind]}</span> <span class="nm">${esc(t.name)}</span>${statusBadge(t)}` },
+    { k: "buyin", t: "Buy-in", v: (t) => t.buyin, h: (t) => (t.kind === "cash" ? "—" : buyinOf(t)) },
+    { k: "place", t: "Place", v: (t) => (t.place ? 1 - beaten(t) - t.players * 1e-9 : null), h: resultTxt },   // classement relatif ; à égalité, plus gros champ d'abord
+    { k: "prize", t: "Gains", v: (t) => t.prize, h: (t) => (t.prize && t.kind !== "cash" ? money(t.prize, t.currency) : "—") },
+    { k: "bounty", t: "Bounties", v: (t) => t.bounty, h: (t) => (t.bounty ? money(t.bounty, t.currency) : "—") },
+    { k: "profit", t: "Profit", v: (t) => A.profitOf(t), h: (t) => (A.offMoney(t) ? "—" : seur(A.profitOf(t))), c: (t) => (A.offMoney(t) ? "" : cls(A.profitOf(t))) },
+    { k: "hands", t: "Mains", v: (t) => t.hands, h: (t) => numFmt.format(t.hands) },
+    { k: "dur", t: "Durée", v: (t) => minutesOf(t), h: (t) => durTxt(minutesOf(t)) },
+    // colonnes en plus, masquées au départ
+    { k: "players", t: "Joueurs", opt: 1, v: (t) => t.field || t.players || 0, h: (t) => (t.players ? numFmt.format(t.field || t.players) : "—") },
+    { k: "entries", t: "Entrées", opt: 1, v: (t) => (t.kind === "cash" ? 0 : t.entries || 1), h: (t) => (t.kind === "cash" ? "—" : numFmt.format(t.entries || 1)) },
+    { k: "netbb", t: "BB gagnées", opt: 1, v: (t) => t.net_bb, h: (t) => `<span class="${cls(t.net_bb)}">${bbTxt(t.net_bb)}</span>` },
+    { k: "bb100", t: "BB / 100 mains", opt: 1, v: (t) => (t.hands ? (100 * t.net_bb) / t.hands : null), h: (t) => bb100Txt(t.hands ? (100 * t.net_bb) / t.hands : null) },
+    { k: "end", t: "Fin", opt: 1, v: (t) => (A.span(t) ? A.span(t)[1] : 0), h: (t) => (A.span(t) ? timeTxt(new Date(A.span(t)[1])) : "—") },
+    { k: "speed", t: "Vitesse", opt: 1, v: (t) => t.speed || "", h: (t) => (t.speed ? esc(SPEED_FR[t.speed] || t.speed) : "—") },
+    { k: "room", t: "Salle", opt: 1, v: (t) => t.room || "", h: (t) => esc(roomLabel(t.room)) },
   ];
+  COL_SETS["tl-table"] = TL_COLS;
   function tournamentRow(t, compact) {
-    const d = local(t), pr = A.profitOf(t);
-    return `<tr data-id="${t.id}">
-      <td class="l">${compact ? timeTxt(d) : `${shortDate(d)} <span class="dim">${timeTxt(d)}</span>`}</td>
-      <td class="l">${multiRoom() ? `<span class="room-tag ${esc(t.room)}" title="${esc(roomLabel(t.room))}">${ROOM_SHORT[t.room] || "?"}</span>` : ""}<span class="kind-tag ${t.kind}">${kindShort[t.kind]}</span> <span class="nm">${esc(t.name)}</span>${statusBadge(t)}</td>
-      <td>${t.kind === "cash" ? "—" : buyinOf(t)}</td>
-      <td>${resultTxt(t)}</td>
-      <td>${t.prize && t.kind !== "cash" ? money(t.prize, t.currency) : "—"}</td>
-      <td>${t.bounty ? money(t.bounty, t.currency) : "—"}</td>
-      <td class="${A.offMoney(t) ? "" : cls(pr)}">${A.offMoney(t) ? "—" : seur(pr)}</td>
-      <td>${numFmt.format(t.hands)}</td>
-      <td>${durTxt(minutesOf(t))}</td></tr>`;
+    return `<tr data-id="${t.id}">${colCells(colsShown("tl-table"), t, compact)}</tr>`;
   }
   function bindTournamentRows(root) {
     root.querySelectorAll("tr[data-id]").forEach((tr) => tr.addEventListener("click", (e) => { e.stopPropagation(); openTournament(Number(tr.dataset.id)); }));
@@ -712,7 +807,7 @@
   function renderTournaments(list) {
     const q = state.tl.search.trim().toLowerCase();
     let rows = q ? list.filter((t) => t.name.toLowerCase().includes(q)) : list.slice();
-    const col = TL_COLS.find((c) => c.k === state.tl.sort.key);
+    const col = TL_COLS.find((c) => c.k === state.tl.sort.key) || TL_COLS[0];
     // sans valeur (pas de place…) : toujours en bas, quel que soit le sens du tri
     const dir = col.k === "place" ? (state.tl.sort.asc ? -1 : 1) : (state.tl.sort.asc ? 1 : -1);    // place : 1er clic = meilleures d'abord
     rows.sort((a, b) => { const x = col.v(a), y = col.v(b); if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1; return (x < y ? -1 : x > y ? 1 : 0) * dir; });
@@ -720,8 +815,8 @@
     $("#tl-sub").innerHTML = `${numFmt.format(rows.length)} parties · profit <span class="${cls(s.profit)}">${seur(s.profit)}</span>` + (s.n ? ` · ROI <span class="${cls(s.roi)}">${spct(s.roi)}</span>` : "");
     const tbl = $("#tl-table");
     const shown = rows.slice(0, state.tl.limit);
-    tbl.innerHTML = sortableHead(TL_COLS, state.tl.sort, (srt) => { state.tl.sort = srt; renderTournaments(list); }, tbl) +
-      `<tbody>${shown.map((t) => tournamentRow(t)).join("") || `<tr><td class="l muted" colspan="9">Aucun tournoi pour ces filtres.</td></tr>`}</tbody>`;
+    tbl.innerHTML = sortableHead(colsShown("tl-table"), state.tl.sort, (srt) => { state.tl.sort = srt; renderTournaments(list); }, tbl) +
+      `<tbody>${shown.map((t) => tournamentRow(t)).join("") || `<tr><td class="l muted" colspan="${colsShown("tl-table").length}">Aucun tournoi pour ces filtres.</td></tr>`}</tbody>`;
     bindTournamentRows(tbl);
     const more = $("#tl-more");
     more.hidden = rows.length <= state.tl.limit;
@@ -860,17 +955,28 @@
   $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") $("#modal").hidden = true; });
 
   // ---------------- sessions ----------------
+  const ssHourly = (s) => (s.minutes ? s.profit / (s.minutes / 60) : 0);
   const SS_COLS = [
-    { k: "date", t: "Date", l: 1, v: (s) => s.start },
-    { k: "dur", t: "Durée", v: (s) => s.minutes },
-    { k: "count", t: "Parties", v: (s) => s.n + s.cash },
-    { k: "tables", t: "Tables max", v: (s) => s.tables },
-    { k: "hands", t: "Mains", v: (s) => s.hands },
-    { k: "buyin", t: "Buy-ins", v: (s) => s.buyin },
-    { k: "profit", t: "Profit", v: (s) => s.profit },
-    { k: "roi", t: "ROI", v: (s) => (s.roi === null ? -1e9 : s.roi) },
-    { k: "hourly", t: "€ / heure", v: (s) => (s.minutes ? s.profit / (s.minutes / 60) : 0) },
+    { k: "date", t: "Date", l: 1, lock: 1, v: (s) => s.start, h: (s) => `${dateTxt(new Date(s.start))} <span class="dim">${timeTxt(new Date(s.start))} → ${timeTxt(new Date(s.end))}</span>` },
+    { k: "dur", t: "Durée", v: (s) => s.minutes, h: (s) => durTxt(s.minutes) },
+    { k: "count", t: "Parties", v: (s) => s.n + s.cash, h: (s) => s.n + s.cash },
+    { k: "tables", t: "Tables max", v: (s) => s.tables, h: (s) => s.tables },
+    { k: "hands", t: "Mains", v: (s) => s.hands, h: (s) => numFmt.format(s.hands) },
+    { k: "buyin", t: "Buy-ins", v: (s) => s.buyin, h: (s) => (s.n ? eur(s.buyin) : "—") },
+    { k: "profit", t: "Profit", v: (s) => s.profit, h: (s) => seur(s.profit), c: (s) => cls(s.profit) },
+    { k: "roi", t: "ROI", v: (s) => (s.roi === null ? -1e9 : s.roi), h: (s) => spct(s.roi), c: (s) => cls(s.roi) },
+    { k: "hourly", t: "€ / heure", v: ssHourly, h: (s) => (s.minutes >= 5 ? seur(ssHourly(s)) : "—"), c: (s) => cls(ssHourly(s)) },
+    // colonnes en plus, masquées au départ
+    { k: "prize", t: "Gains", opt: 1, v: (s) => s.prize, h: (s) => (s.n ? eur(s.prize) : "—") },
+    { k: "bounty", t: "Bounties", opt: 1, v: (s) => s.bounty, h: (s) => (s.bounty ? eur(s.bounty) : "—") },
+    { k: "itm", t: "ITM", opt: 1, v: (s) => s.itmRate ?? -1, h: (s) => pct(s.itmRate, 0) },
+    { k: "place", t: "Place moy.", opt: 1, v: (s) => -(s.avgPlace ?? 1e9), h: (s) => (s.avgPlace ? s.avgPlace.toFixed(1).replace(".", ",") : "—") },
+    { k: "avgProfit", t: "Profit / partie", opt: 1, v: (s) => s.profit / Math.max(1, s.n + s.cash), h: (s) => seur(s.profit / Math.max(1, s.n + s.cash)), c: (s) => cls(s.profit) },
+    { k: "hph", t: "Mains / heure", opt: 1, v: (s) => (s.minutes ? s.hands / (s.minutes / 60) : 0), h: (s) => (s.minutes >= 5 ? numFmt.format(Math.round(s.hands / (s.minutes / 60))) : "—") },
+    { k: "netbb", t: "BB gagnées", opt: 1, v: (s) => s.netBB, h: (s) => `<span class="${cls(s.netBB)}">${bbTxt(s.netBB)}</span>` },
+    { k: "bb100", t: "BB / 100 mains", opt: 1, v: (s) => s.bb100 ?? -1e9, h: (s) => bb100Txt(s.bb100) },
   ];
+  COL_SETS["ss-table"] = SS_COLS;
 
   function renderSessions(list) {
     const ss = A.sessions(list, 30);
@@ -903,21 +1009,17 @@
         const tr = document.querySelector(`#ss-table tr[data-k="${b.s.start}"]`); if (tr) tr.scrollIntoView({ block: "center", behavior: "smooth" }); },
     });
 
-    const col = SS_COLS.find((c) => c.k === state.ss.sort.key);
+    const col = SS_COLS.find((c) => c.k === state.ss.sort.key) || SS_COLS[0];
     const rows = ss.slice().sort((a, b) => (col.v(a) - col.v(b)) * (state.ss.sort.asc ? 1 : -1));
     const shown = rows.slice(0, state.ss.limit);
     const tbl = $("#ss-table");
-    tbl.innerHTML = sortableHead(SS_COLS, state.ss.sort, (srt) => { state.ss.sort = srt; renderSessions(list); }, tbl) + "<tbody>" +
+    tbl.innerHTML = sortableHead(colsShown("ss-table"), state.ss.sort, (srt) => { state.ss.sort = srt; renderSessions(list); }, tbl) + "<tbody>" +
       shown.map((s) => {
-        const a = new Date(s.start), b = new Date(s.end), hourly = s.minutes ? s.profit / (s.minutes / 60) : 0, open = state.ss.open === s.start;
-        let html = `<tr data-k="${s.start}" class="${open ? "open" : ""}">
-          <td class="l">${dateTxt(a)} <span class="dim">${timeTxt(a)} → ${timeTxt(b)}</span></td>
-          <td>${durTxt(s.minutes)}</td><td>${s.n + s.cash}</td><td>${s.tables}</td><td>${numFmt.format(s.hands)}</td>
-          <td>${s.n ? eur(s.buyin) : "—"}</td><td class="${cls(s.profit)}">${seur(s.profit)}</td>
-          <td class="${cls(s.roi)}">${spct(s.roi)}</td><td class="${cls(hourly)}">${s.minutes >= 5 ? seur(hourly) : "—"}</td></tr>`;
-        if (open) html += `<tr class="sub-row"><td colspan="9"><table class="rows">${s.list.map((t) => tournamentRow(t, true)).join("")}</table></td></tr>`;
+        const open = state.ss.open === s.start, cols = colsShown("ss-table");
+        let html = `<tr data-k="${s.start}" class="${open ? "open" : ""}">${colCells(cols, s)}</tr>`;
+        if (open) html += `<tr class="sub-row"><td colspan="${cols.length}"><table class="rows">${s.list.map((t) => tournamentRow(t, true)).join("")}</table></td></tr>`;
         return html;
-      }).join("") + (rows.length ? "" : `<tr><td class="l muted" colspan="9">Aucune session pour ces filtres.</td></tr>`) + "</tbody>";
+      }).join("") + (rows.length ? "" : `<tr><td class="l muted" colspan="${colsShown("ss-table").length}">Aucune session pour ces filtres.</td></tr>`) + "</tbody>";
     tbl.querySelectorAll("tr[data-k]").forEach((tr) => tr.addEventListener("click", () => {
       const k = Number(tr.dataset.k);
       state.ss.open = state.ss.open === k ? null : k;
@@ -928,6 +1030,118 @@
     more.hidden = rows.length <= state.ss.limit;
     more.textContent = `Afficher plus (${numFmt.format(rows.length - shown.length)} restantes)`;
   }
+
+  // ---------------- cash game ----------------
+  const cgMin = (t) => { const sp = A.span(t); return sp ? (sp[1] - sp[0]) / 60000 : 0; };
+  const cgBB100 = (t) => (t.hands ? (100 * t.net_bb) / t.hands : null);
+  const stakesTxt = (t) => (t.stakes ? `NL${Math.round(t.stakes[1] * 100)}` : "—");
+  const CG_COLS = [
+    { k: "date", t: "Date", l: 1, lock: 1, v: (t) => (A.span(t) ? A.span(t)[0] : 0),
+      h: (t) => { const sp = A.span(t); return sp ? `${shortDate(new Date(sp[0]))} <span class="dim">${timeTxt(new Date(sp[0]))} → ${timeTxt(new Date(sp[1]))}</span>` : "—"; } },
+    { k: "name", t: "Table", l: 1, lock: 1, v: (t) => t.name.toLowerCase(), h: (t) => `<span class="nm">${esc(t.name)}</span>` },
+    { k: "stakes", t: "Limite", v: (t) => (t.stakes ? t.stakes[1] : 0), h: stakesTxt },
+    { k: "dur", t: "Durée", v: cgMin, h: (t) => durTxt(cgMin(t)) },
+    { k: "hands", t: "Mains", v: (t) => t.hands, h: (t) => numFmt.format(t.hands) },
+    { k: "profit", t: "Résultat", v: (t) => A.profitOf(t), h: (t) => (A.offMoney(t) ? money(t.prize, t.currency) : seur(A.profitOf(t))), c: (t) => cls(t.prize) },
+    { k: "netbb", t: "BB", v: (t) => t.net_bb, h: (t) => `<span class="${cls(t.net_bb)}">${bbTxt(t.net_bb)}</span>` },
+    { k: "bb100", t: "BB / 100", v: (t) => cgBB100(t) ?? -1e9, h: (t) => bb100Txt(cgBB100(t)) },
+    { k: "rake", t: "Rake", v: (t) => t.fee || 0, h: (t) => (!t.fee ? "—" : A.offMoney(t) ? money(t.fee, t.currency) : eur(t.fee)) },
+    // colonnes en plus, masquées au départ
+    { k: "hourly", t: "€ / heure", opt: 1, v: (t) => (cgMin(t) ? A.profitOf(t) / (cgMin(t) / 60) : 0), h: (t) => (cgMin(t) >= 5 ? seur(A.profitOf(t) / (cgMin(t) / 60)) : "—") },
+    { k: "hph", t: "Mains / heure", opt: 1, v: (t) => (cgMin(t) ? t.hands / (cgMin(t) / 60) : 0), h: (t) => (cgMin(t) >= 5 ? numFmt.format(Math.round(t.hands / (cgMin(t) / 60))) : "—") },
+    { k: "norake", t: "Sans rake", opt: 1, v: (t) => A.profitOf(t) + (A.offMoney(t) ? 0 : t.fee || 0),
+      h: (t) => (A.offMoney(t) ? money(t.prize + (t.fee || 0), t.currency) : seur(A.profitOf(t) + (t.fee || 0))) },
+    { k: "room", t: "Salle", opt: 1, v: (t) => t.room || "", h: (t) => esc(roomLabel(t.room)) },
+  ];
+  COL_SETS["cg-table"] = CG_COLS;
+
+  function renderCash() {
+    // filtres de période / salle ; le type est forcément cash, le buy-in n'a pas de sens ici
+    // le format choisi ailleurs (nom de tournoi) n'a pas de sens ici : seul un nom de table cash est gardé
+    const isCashName = state.data.tournaments.some((t) => t.kind === "cash" && t.name === state.f.name);
+    const files = A.filterTournaments(state.data.tournaments, Object.assign({}, state.f, { kind: "cash", buyin: "", name: isCashName ? state.f.name : "" }));
+    const pieces = A.cashPieces(files).filter((t) => A.span(t)).sort((a, b) => A.span(a)[0] - A.span(b)[0]);
+    const s = A.summarize(files);
+    const minutes = A.sessions(files, 30).reduce((a, x) => a + x.minutes, 0);
+    const bb100 = s.hands ? (100 * s.netBB) / s.hands : null;
+    const rakeFiles = files.filter((t) => t.stakes && t.stakes[1] && !A.offMoney(t));
+    const rakeBB = rakeFiles.reduce((a, t) => a + (t.fee || 0) / t.stakes[1], 0);
+    const rakeHands = rakeFiles.reduce((a, t) => a + t.hands, 0);
+    const tiles = [
+      { lbl: "Profit", val: `<span class="${cls(s.profit)}">${seur(s.profit)}</span>`, hint: s.fee ? `dont rake ${seur(-s.fee)}` : "&nbsp;", main: true },
+      { lbl: "Mains", val: numFmt.format(s.hands), hint: `${numFmt.format(pieces.length)} session${pieces.length > 1 ? "s" : ""} de table` },
+      { lbl: "BB / 100 mains", val: bb100 === null ? "—" : bb100Txt(bb100), hint: `${bbTxt(s.netBB)} au total` },
+      { lbl: "€ / heure", val: minutes >= 5 ? `<span class="${cls(s.profit)}">${seur(s.profit / (minutes / 60))}</span>` : "—", hint: minutes ? `${durTxt(minutes)} de jeu` : "&nbsp;" },
+      { lbl: "Rake payé", val: s.fee ? eur(s.fee) : "—", hint: rakeBB && rakeHands ? `${(100 * rakeBB / rakeHands).toFixed(1).replace(".", ",")} BB / 100 mains` : "&nbsp;" },
+    ];
+    $("#cg-kpis").innerHTML = tiles.map((x) => `<div class="kpi${x.main ? " main" : ""}"><div class="lbl">${x.lbl}</div><div class="val">${x.val}</div><div class="hint">${x.hint}</div></div>`).join("");
+
+    for (const b of $("#cg-curve-mode").children) b.classList.toggle("on", b.dataset.v === state.cg.curve);
+    const host = $("#cg-curve");
+    if (!pieces.length) {
+      host.innerHTML = `<div class="empty muted" style="padding:40px;text-align:center">Aucune partie de cash pour ces filtres.</div>`;
+      $("#cg-curve-sub").textContent = "";
+    } else if (state.cg.curve === "eur") {
+      let c = 0, c2 = 0;
+      const pts = [{ x: 0, y: 0, y2: 0, t: null }].concat(pieces.map((t, i) => {
+        c += A.profitOf(t); c2 += A.profitOf(t) + (A.offMoney(t) ? 0 : t.fee || 0);
+        return { x: i + 1, y: Math.round(c * 100) / 100, y2: Math.round(c2 * 100) / 100, t };
+      }));
+      const last = pts[pts.length - 1];
+      $("#cg-curve-title").textContent = "Profit cumulé";
+      $("#cg-curve-sub").innerHTML = `${numFmt.format(pieces.length)} sessions de table · <span class="legend"><span><i></i>réel ${seur(last.y)}</span><span><i class="rk"></i>sans rake ${seur(last.y2)}</span></span>`;
+      Charts.lineChart(host, pts, {
+        fill: true, y2: true, y2Class: "rk",
+        fmtY: (v) => eurFmt.format(v),
+        onClick: (p) => p.t && openTournament(p.t.id),
+        xTicks: (p, n) => dateTicks(p, n, (q) => local(q.t)),
+        tooltip: (p) => {
+          if (!p.t) return `<div class="t">Départ</div>`;
+          const t = p.t, d = local(t);
+          return `<div class="t">${esc(t.name)} <span class="dim">${stakesTxt(t)}</span></div>
+            <div class="r">${dateTxt(d)} · ${timeTxt(d)}<span>${numFmt.format(t.hands)} mains</span></div>
+            <div class="r">Session<b class="${cls(t.prize)}">${seur(A.profitOf(t))}</b></div>
+            <div class="r">Cumul<b class="${cls(p.y)}">${seur(p.y)}</b></div>
+            <div class="r">Sans rake<b style="color:#fbbf24">${seur(p.y2)}</b></div>`;
+        },
+      });
+    } else {
+      const byId = state.data.tournaments;
+      const pts = A.bbCurve(state.data.series, files.map((t) => t.id));
+      $("#cg-curve-title").textContent = "Gains en big blinds";
+      $("#cg-curve-sub").textContent = `${numFmt.format(pts.hands || 0)} mains · ${bbTxt(pts.total || 0)}`;
+      Charts.lineChart(host, pts, {
+        fill: true,
+        fmtY: (v) => numFmt.format(v),
+        xTicks: (p, n) => dateTicks(p, n, (q) => local(byId[q.t])),
+        tooltip: (p) => {
+          if (p.t === null) return `<div class="t">Départ</div>`;
+          const t = byId[p.t];
+          return `<div class="t">Main n° ${numFmt.format(p.x)}</div><div class="r">${esc(t.name)}<span></span></div>
+            <div class="r">Cumul<b class="${cls(p.y)}">${sbb(p.y)}</b></div>`;
+        },
+      });
+    }
+
+    const col = CG_COLS.find((c) => c.k === state.cg.sort.key) || CG_COLS[0];
+    const dir = state.cg.sort.asc ? 1 : -1;
+    const rows = pieces.slice().sort((a, b) => { const x = col.v(a), y = col.v(b); return (x < y ? -1 : x > y ? 1 : 0) * dir; });
+    const shown = rows.slice(0, state.cg.limit), cols = colsShown("cg-table");
+    const tbl = $("#cg-table");
+    tbl.innerHTML = sortableHead(cols, state.cg.sort, (srt) => { state.cg.sort = srt; renderCash(); }, tbl) +
+      `<tbody>${shown.map((t) => `<tr data-id="${t.id}">${colCells(cols, t)}</tr>`).join("") || `<tr><td class="l muted" colspan="${cols.length}">Aucune partie de cash pour ces filtres.</td></tr>`}</tbody>`;
+    bindTournamentRows(tbl);
+    const more = $("#cg-more");
+    more.hidden = rows.length <= state.cg.limit;
+    more.textContent = `Afficher plus (${numFmt.format(rows.length - shown.length)} restantes)`;
+  }
+  $("#cg-more").addEventListener("click", () => { state.cg.limit += 200; renderCash(); });
+  $("#cg-curve-mode").addEventListener("click", (e) => {
+    if (!e.target.dataset.v) return;
+    state.cg.curve = e.target.dataset.v;
+    localStorage.setItem("tracker.cgcurve", state.cg.curve);
+    renderCash();
+  });
 
   $("#tl-search").addEventListener("input", (e) => { state.tl.search = e.target.value; state.tl.limit = 150; update(); });
   $("#tl-more").addEventListener("click", () => { state.tl.limit += 300; update(); });

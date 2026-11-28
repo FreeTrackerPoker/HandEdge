@@ -192,6 +192,18 @@ def header_currency(first_line):
     return "EUR"
 
 
+def fee_share(text):
+    """Part des frais (rake) dans un buy-in : dernière part sur le total (« 0.93€ + 0.07€ » -> 0.07), 0 si une seule part."""
+    parts = [float(x.replace(",", ".")) for x in re.findall(r"([\d.,]+)€", text or "")]
+    return parts[-1] / sum(parts) if len(parts) >= 2 and sum(parts) > 0 else 0.0
+
+
+def header_fee_share(first_line):
+    """Part des frais dans le buy-in de l'en-tête d'une main de tournoi, 0 sinon."""
+    m = re.search(r"buyIn: (.*?) level", first_line)
+    return fee_share(m.group(1)) if m else 0.0
+
+
 def header_buyin(first_line):
     """Buy-in total (€) lu dans l'en-tête d'une main de tournoi (« buyIn: 0.90€ + 0.10€ level: … »), 0 sinon."""
     m = re.search(r"buyIn: (.*?) level", first_line)
@@ -253,7 +265,8 @@ def tournament_money(summary):
     prize = money(re.sub(r"Bounty [\d.]+€", "", won))
     place = re.match(r"(\d+)", summary.get("place", "") or "")
     players = re.match(r"(\d+)", summary.get("players", "") or "")
-    return {"buyin": money(summary.get("buyin")), "prize": prize, "bounty": bounty,
+    buyin = money(summary.get("buyin"))
+    return {"buyin": buyin, "fee": buyin * fee_share(summary.get("buyin")), "prize": prize, "bounty": bounty,
             "place": int(place.group(1)) if place else None, "players": int(players.group(1)) if players else None}
 
 

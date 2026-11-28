@@ -17,6 +17,7 @@
       <div class="nav-label">Résultats</div>
       <a data-view="dashboard"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Dashboard</a>
       <a data-view="tournaments"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Tournois</a>
+      <a data-view="cash"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>Cash game</a>
       <a data-view="calendar"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendrier</a>
       <a data-view="sessions"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Sessions</a>
       <div class="nav-label">Étude</div>
@@ -101,13 +102,13 @@
               <div class="sub" id="curve-sub"></div>
             </div>
             <div class="seg small" id="curve-mode">
-              <button data-v="eur" class="on">€</button><button data-v="bb">BB</button>
+              <button data-v="eur" class="on">€</button><button data-v="eurk" title="Profit réel et profit sans le rake">Rake</button><button data-v="bb">BB</button>
             </div>
           </div>
           <div id="curve" class="chart fill"></div>
         </div>
         <div class="card">
-          <div class="card-head"><h2>Derniers tournois</h2></div>
+          <div class="card-head"><h2>Dernières parties</h2></div>
           <div id="recent"></div>
         </div>
       </div>
@@ -115,8 +116,11 @@
       <div class="card">
         <div class="card-head">
           <h2>Détail</h2>
-          <div class="seg small" id="group-mode">
-            <button data-v="name" class="on">Format</button><button data-v="buyin">Buy-in</button><button data-v="kind">Type</button><button data-v="year">Année</button><button data-v="month">Mois</button>
+          <div class="head-actions">
+            <button class="btn col-btn" data-table="groups" title="Choisir les colonnes affichées"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM10 5v14M15 5v14"/></svg>Colonnes</button>
+            <div class="seg small" id="group-mode">
+              <button data-v="name" class="on">Format</button><button data-v="buyin">Buy-in</button><button data-v="kind">Type</button><button data-v="year">Année</button><button data-v="month">Mois</button>
+            </div>
           </div>
         </div>
         <div class="table-wrap"><table id="groups"></table></div>
@@ -132,11 +136,31 @@
           </div>
           <div class="head-actions">
             <input type="search" id="tl-search" class="search" placeholder="Rechercher un tournoi…">
+            <button class="btn col-btn" data-table="tl-table" title="Choisir les colonnes affichées"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM10 5v14M15 5v14"/></svg>Colonnes</button>
             <button class="btn" id="tl-csv" title="Exporter la liste affichée (filtres et recherche compris)"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV</button>
           </div>
         </div>
         <div class="table-wrap tall"><table id="tl-table" class="rows"></table></div>
         <button id="tl-more" class="more" hidden></button>
+      </div>
+    </section>
+
+    <section id="view-cash" class="view" hidden>
+      <div class="kpis" id="cg-kpis"></div>
+      <div class="card">
+        <div class="card-head">
+          <div><h2 id="cg-curve-title">Profit cumulé</h2><div class="sub" id="cg-curve-sub"></div></div>
+          <div class="seg small" id="cg-curve-mode"><button data-v="eur" class="on">€</button><button data-v="bb">BB</button></div>
+        </div>
+        <div id="cg-curve" class="chart"></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div><h2>Sessions cash</h2><div class="sub">Une session par table, coupée après 30 minutes sans main · clique pour voir les mains</div></div>
+          <div class="head-actions"><button class="btn col-btn" data-table="cg-table" title="Choisir les colonnes affichées"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM10 5v14M15 5v14"/></svg>Colonnes</button></div>
+        </div>
+        <div class="table-wrap tall"><table id="cg-table" class="rows"></table></div>
+        <button id="cg-more" class="more" hidden></button>
       </div>
     </section>
 
@@ -235,7 +259,7 @@
       </div>
       <div class="card">
         <div class="card-head"><div><h2>Sessions</h2><div class="sub">Une pause de plus de 30 minutes démarre une nouvelle session · clique pour voir les parties</div></div>
-          <button class="btn" id="ss-csv" title="Exporter les sessions (filtres compris)"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV</button></div>
+          <div class="head-actions"><button class="btn col-btn" data-table="ss-table" title="Choisir les colonnes affichées"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM10 5v14M15 5v14"/></svg>Colonnes</button><button class="btn" id="ss-csv" title="Exporter les sessions (filtres compris)"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV</button></div></div>
         <div class="table-wrap tall"><table id="ss-table" class="rows"></table></div>
         <button id="ss-more" class="more" hidden></button>
       </div>

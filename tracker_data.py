@@ -2,6 +2,7 @@
 Données du tracker web (sans Qt, testable) : liste des tournois avec leurs montants, et série main par main
 des gains en BB. Les regroupements et filtres sont faits côté navigateur (web/agg.js).
 """
+import datetime
 import json
 import os
 import re
@@ -22,11 +23,14 @@ def default_sources(con=None):
 
 
 def stack_resets(con, path, room):
-    """(nombre de fois où le stack du héros repart de 0 = ré-entrées vues dans les mains, buy-in de l'en-tête)."""
-    resets, prev_end, buyin = 0, None, 0.0
+    """(nombre de fois où le stack du héros repart de 0 = ré-entrées vues dans les mains, buy-in de l'en-tête,
+    part des frais dans ce buy-in)."""
+    resets, prev_end, buyin, fee = 0, None, 0.0, 0.0
     for net, raw in con.execute("SELECT net, raw FROM hands WHERE path=? ORDER BY number", (path,)):
         if not buyin:
-            buyin = room.header_buyin(raw[:300].split("\n", 1)[0])
+            first = raw[:300].split("\n", 1)[0]
+            buyin = room.header_buyin(first)
+            fee = room.header_fee_share(first) if hasattr(room, "header_fee_share") else 0.0
         hero = re.search(r"^Dealt to (.+?) \[", raw, re.M)
         seat = hero and re.search(r"^Seat \d+: " + re.escape(hero.group(1)) + r" \(([\d.]+)", raw, re.M)
         if not seat:
@@ -36,7 +40,7 @@ def stack_resets(con, path, room):
         if prev_end is not None and prev_end <= 0 < stack:
             resets += 1
         prev_end = stack + (net or 0)
-    return resets, buyin
+    return resets, buyin, fee
 
 
 def missing_summary(con, path, room):
@@ -55,6 +59,71 @@ def missing_summary(con, path, room):
     except Exception:          # main illisible : on ne conclut rien
         left = None
     return buyin, ("bust" if left == 0 else "unknown"), cur
+
+
+RAKE_RE = re.compile(r"\| Rake [^\d]*([\d.,]+)")
+# lignes du déroulé seulement (« X collected 0.19€ from pot ») : PokerStars répète « collected » dans le résumé (« Seat 1: X … »)
+COLLECT_RE = re.compile(r"^(?!Seat \d+: )(.+?) collected \D*([\d.,]+)\S* from ", re.M)
+
+
+def _amount(v):
+    """Montant écrit « 1,234.50 », « 0.05 » ou « 0,05 » -> float (virgule = décimales si suivie de 1 ou 2 chiffres)."""
+    if "," in v and "." not in v and re.search(r",\d{1,2}$", v):
+        return float(v.replace(",", "."))
+    return float(v.replace(",", ""))
+
+
+STAKES_RE = re.compile(r"\(([^()/]*\d[^()/]*)/([^()/]*\d[^()/]*)\)")
+
+
+def hand_rake(raw):
+    """Rake payé par le héros sur une main de cash (€) : sur un pot qu'il gagne, le rake au prorata de sa part."""
+    rk = RAKE_RE.search(raw)
+    hero = rk and re.search(r"^Dealt to (.+?) \[", raw, re.M)
+    if not hero:
+        return 0.0
+    won = [(n, _amount(v)) for n, v in COLLECT_RE.findall(raw)]
+    all_won = sum(v for _, v in won)
+    mine = sum(v for n, v in won if n == hero.group(1))
+    return _amount(rk.group(1)) * mine / all_won if mine and all_won else 0.0
+
+
+def cash_stakes(first_line):
+    """Limites d'une table de cash d'après l'en-tête d'une main : (petite blinde, grosse blinde) ou None."""
+    m = STAKES_RE.search(first_line)
+    if not m:
+        return None
+    try:
+        return [float(re.sub(r"[^\d.]", "", x.replace(",", "."))) for x in m.groups()]
+    except ValueError:
+        return None
+
+
+CASH_GAP_MIN = 30      # même pause que les sessions (web/app.js : A.sessions(list, 30))
+
+
+def cash_sittings(con, path, gap_min=CASH_GAP_MIN):
+    """Winamax met toute une journée de cash à une table dans un seul fichier : on le découpe en assises dès qu'il y a
+    plus de gap_min minutes sans main. Chaque assise : {start, end (UTC), hands, prize (€), net_bb}."""
+    out, last = [], None
+    for d, net, bb, raw in con.execute("SELECT date, net, json_extract(stats, '$.net_bb'), raw FROM hands WHERE path=? "
+                                       "ORDER BY date, number", (path,)):
+        if not d:
+            continue
+        d = d.replace("/", "-")
+        t = datetime.datetime.strptime(d[:19], "%Y-%m-%d %H:%M:%S")
+        if last is None or (t - last).total_seconds() > gap_min * 60:
+            out.append({"start": d, "end": d, "hands": 0, "prize": 0.0, "net_bb": 0.0, "fee": 0.0})
+        cur = out[-1]
+        cur["end"] = d
+        cur["hands"] += 1
+        cur["prize"] += net or 0.0
+        cur["net_bb"] += bb or 0.0
+        cur["fee"] += hand_rake(raw or "")
+        last = t
+    for x in out:
+        x["prize"], x["net_bb"], x["fee"] = round(x["prize"], 2), round(x["net_bb"], 4), round(x["fee"], 4)
+    return out
 
 
 def tournament_list(con, src):
@@ -81,8 +150,15 @@ def tournament_list(con, src):
         n, net_bb, net_eur, d0, d1 = agg.get(path, (0, 0.0, 0.0, "", ""))
         status, entries, played, speed, ttype, currency = "ok", 1, 0, "", "", "EUR"
         field, field_exact = None, False
+        parts = None
         if kind == "cash":
             m = {"buyin": 0.0, "prize": net_eur, "bounty": 0.0, "place": None, "players": None}
+            sig = ("cash", mtime, n_files)
+            if _cache.get(path, (None,))[0] != sig:
+                first = con.execute("SELECT substr(raw, 1, 300) FROM hands WHERE path=? LIMIT 1", (path,)).fetchone()
+                _cache[path] = (sig, (cash_sittings(con, path), cash_stakes(first[0].split("\n", 1)[0]) if first else None))
+            parts, stakes = _cache[path][1]
+            m["fee"] = sum(x["fee"] for x in parts)
             if room.NAME != "winamax":                 # devise de la table (Winamax : toujours l'euro)
                 first = con.execute("SELECT substr(raw, 1, 300) FROM hands WHERE path=? LIMIT 1", (path,)).fetchone()
                 currency = room.header_currency(first[0].split("\n", 1)[0]) if first else ""
@@ -92,17 +168,19 @@ def tournament_list(con, src):
                 raws = lambda p=path: [r for (r,) in con.execute(              # noqa: E731
                     "SELECT raw FROM hands WHERE path=? ORDER BY number", (p,))]
                 blocks = room.results(path, kind, raws)    # une entrée par bloc de résumé, format commun
-                resets, hdr_buyin = stack_resets(con, path, room)
+                resets, hdr_buyin, hdr_fee = stack_resets(con, path, room)
                 miss = missing_summary(con, path, room) if not blocks else None
-                _cache[path] = (sig, (blocks, resets, hdr_buyin, miss))
-            blocks, resets, hdr_buyin, miss = _cache[path][1]
+                _cache[path] = (sig, (blocks, resets, hdr_buyin, hdr_fee, miss))
+            blocks, resets, hdr_buyin, hdr_fee, miss = _cache[path][1]
             covered = sum(b.get("entries", 1) for b in blocks)        # entrées déjà comptées par les résumés
             entries = max(covered, resets + 1)
             if blocks:
                 m = dict(blocks[-1])                   # place finale = dernier résumé (dernière entrée)
                 for k in ("buyin", "prize", "bounty"):
                     m[k] = sum(x[k] for x in blocks)
+                m["fee"] = sum(x.get("fee", x["buyin"] * hdr_fee) for x in blocks)
                 m["buyin"] += (entries - covered) * hdr_buyin           # ré-entrée sans résumé
+                m["fee"] += (entries - covered) * hdr_buyin * hdr_fee
                 currency = m.get("currency", "EUR")
                 played = sum(b["played"] for b in blocks)
                 speed, ttype = m["speed"], m["type"]
@@ -112,14 +190,19 @@ def tournament_list(con, src):
                 currency = miss[2]
                 m = {"buyin": (miss[0] or hdr_buyin) * entries, "prize": 0.0, "bounty": 0.0, "place": None,
                      "players": None}
+                m["fee"] = m["buyin"] * hdr_fee
         rows.append({
             "path": path, "name": name, "kind": kind, "date": date,
             "start": (d0 or "").replace("/", "-"), "end": (d1 or "").replace("/", "-"),
-            "buyin": round(m["buyin"], 2), "prize": round(m["prize"], 2), "bounty": round(m["bounty"], 2),
+            "buyin": round(m["buyin"], 2), "fee": round(m.get("fee", 0.0), 4), "prize": round(m["prize"], 2), "bounty": round(m["bounty"], 2),
             "place": m["place"], "players": m["players"], "hands": n, "net_bb": round(net_bb, 4),
             "speed": speed, "type": ttype, "status": status, "entries": entries, "played": played, "_mtime": mtime,
             "field": field, "field_exact": field_exact, "room": room.NAME, "currency": currency,
         })
+        if kind == "cash":
+            rows[-1]["stakes"] = stakes
+        if parts and len(parts) > 1:
+            rows[-1]["parts"] = parts
     rows.sort(key=lambda r: (r["start"] or r["date"] + " 99", r["_mtime"]))
     for i, r in enumerate(rows):
         r["id"] = i

@@ -83,7 +83,7 @@
       if (two) {
         let d2 = "";
         pts.forEach((p, i) => { d2 += (i ? "L" : "M") + X(p.x).toFixed(1) + "," + Y(p.y2 || 0).toFixed(1); });
-        el("path", { d: d2, class: "chart-line2" }, svg);
+        el("path", { d: d2, class: "chart-line2" + (opts.y2Class ? " " + opts.y2Class : "") }, svg);
       }
 
       const cursor = el("line", { y1: top, y2: h - bottom, class: "chart-cursor", visibility: "hidden" }, svg);

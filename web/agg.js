@@ -47,11 +47,12 @@
   /* Totaux. ROI / ITM / place : tournois seulement (hors cash). Profit : tout ce qui est filtré.
      Les tournois sans résumé comptent dans n (parties jouées) et les mains, pas dans l'argent ni ROI / ITM / moyennes. */
   function summarize(ts) {
-    const s = { n: 0, cash: 0, buyin: 0, prize: 0, bounty: 0, profit: 0, cashProfit: 0, itm: 0, places: 0, placeSum: 0,
+    const s = { n: 0, cash: 0, buyin: 0, prize: 0, bounty: 0, fee: 0, profit: 0, cashProfit: 0, itm: 0, places: 0, placeSum: 0,
       hands: 0, netBB: 0, unknown: 0, noSummary: 0, foreign: 0, reentries: 0, best: null, worst: null };
     for (const t of ts) {
       const p = profitOf(t);
       s.profit += p;
+      if (!offMoney(t)) s.fee += t.fee || 0;
       s.hands += t.hands;
       s.netBB += t.net_bb;
       if (t.kind === "cash") { s.cash++; s.cashProfit += p; continue; }
@@ -65,7 +66,7 @@
       if (!s.best || p > profitOf(s.best)) s.best = t;
       if (!s.worst || p < profitOf(s.worst)) s.worst = t;
     }
-    for (const k of ["buyin", "prize", "bounty", "profit", "cashProfit", "netBB"]) s[k] = round2(s[k]);
+    for (const k of ["buyin", "prize", "bounty", "fee", "profit", "cashProfit", "netBB"]) s[k] = round2(s[k]);
     s.tProfit = round2(s.prize + s.bounty - s.buyin);
     s.roi = s.buyin ? s.tProfit / s.buyin : null;
     s.nr = s.n - s.noSummary - s.foreign;                       // tournois avec un résultat connu, en euros
@@ -90,10 +91,16 @@
   }
 
   /* Courbe de profit cumulé, un point par tournoi : [{x, y, t}] (x = rang, y = cumul en €). */
-  function profitCurve(ts) {
-    let c = 0;
+  function profitCurve(ts, withRake) {
+    let c = 0, c2 = 0;
     const pts = [{ x: 0, y: 0, t: null }];
-    ts.forEach((t, i) => { c += profitOf(t); pts.push({ x: i + 1, y: round2(c), t }); });
+    if (withRake) pts[0].y2 = 0;
+    ts.forEach((t, i) => {
+      c += profitOf(t);
+      const p = { x: i + 1, y: round2(c), t };
+      if (withRake) { c2 += profitOf(t) + (offMoney(t) ? 0 : t.fee || 0); p.y2 = round2(c2); }
+      pts.push(p);
+    });
     return pts;
   }
 
@@ -140,9 +147,13 @@
 
   /* Sessions : parties qui s'enchaînent avec moins de gapMin minutes de pause. Du plus ancien au plus récent.
      Chaque session : {id, start, end, minutes, list, tables (max simultanées), ...summarize(list)}. */
+  /* Cash : un fichier = une journée à une table ; chaque assise (parts, découpée par le serveur) compte à part. */
+  const cashPieces = (ts) => ts.flatMap((t) => (t.parts ? t.parts.map((p) => Object.assign({}, t, p, { parts: undefined })) : [t]));
+
   function sessions(ts, gapMin) {
     const gap = (gapMin === undefined ? 30 : gapMin) * 60000;
-    const items = ts.map((t) => ({ t, sp: span(t) })).filter((x) => x.sp).sort((a, b) => a.sp[0] - b.sp[0]);
+    const pieces = cashPieces(ts);
+    const items = pieces.map((t) => ({ t, sp: span(t) })).filter((x) => x.sp).sort((a, b) => a.sp[0] - b.sp[0]);
     const out = [];
     let cur = null;
     for (const it of items) {
@@ -187,7 +198,7 @@
     return { set, bad };
   }
 
-  const api = { KINDS, span, sessions, parseRange, PERIODS, periodStart, filterTournaments, summarize, groupBy, profitCurve, bbCurve, profitOf, noSummary, foreign, offMoney, utc, ymd };
+  const api = { KINDS, span, sessions, cashPieces, parseRange, PERIODS, periodStart, filterTournaments, summarize, groupBy, profitCurve, bbCurve, profitOf, noSummary, foreign, offMoney, utc, ymd };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Agg = api;
 })(this);

@@ -122,7 +122,7 @@ def describe(score):
 
 
 # --------------------------------------------------------------------------------------
-# Une main (3 ou 2 joueurs) écrite au format Winamax
+# Une main (2 à 6 joueurs) écrite au format Winamax
 # --------------------------------------------------------------------------------------
 class HandSim:
     def __init__(self, rng, players, button, sb, bb, ante, skill):
@@ -136,7 +136,9 @@ class HandSim:
             self.pre_order, self.post_order = [self.btn, self.bbp], [self.bbp, self.btn]
         else:
             self.sbp, self.bbp = self.seats[(bi + 1) % n], self.seats[(bi + 2) % n]
-            self.pre_order, self.post_order = [self.btn, self.sbp, self.bbp], [self.sbp, self.bbp, self.btn]
+            # préflop : du joueur après la grosse blinde jusqu'à elle ; après le flop : de la petite blinde au bouton
+            self.pre_order = [self.seats[(bi + 3 + k) % n] for k in range(n)]
+            self.post_order = [self.seats[(bi + 1 + k) % n] for k in range(n)]
         self.role = {id(self.btn): "button", id(self.sbp): "small blind", id(self.bbp): "big blind"}
         if n == 2:
             self.role[id(self.btn)] = "small blind"
@@ -182,14 +184,16 @@ class HandSim:
                     return ("raise", min(stack + mine, cur_bet + 2 * self.bb))
                 return ("check",)
             if cur_bet <= self.bb:                                        # personne n'a relancé
+                behind = len(self.pre_order) - 1 - self.pre_order.index(p)   # joueurs qui parlent encore après lui
+                tight = 0.9 * max(0, behind - 2)                              # tables à 6 : plus serré en début de parole
                 if eff <= 13:
-                    thr = 7.5 - (13 - eff) * 0.25 - (1.5 if p is self.btn and len(self.seats) == 3 else 0)
+                    thr = 7.5 + tight - (13 - eff) * 0.25 - (1.5 if p is self.btn and len(self.seats) == 3 else 0)
                     if s >= thr:
                         return ("raise", stack + mine)                    # tapis
                     if p is self.sbp and s >= 4 and rng.random() < 0.25:
                         return ("call",)
                     return ("fold",)
-                if s >= (6.5 if p is self.btn else 7.5):
+                if s >= (6.5 if p is self.btn else 7.5) + tight:
                     return ("raise", min(stack + mine, int(self.bb * rng.choice([2, 2, 2.2, 2.5]))))
                 if p is self.sbp and s >= 5 and rng.random() < 0.35:
                     return ("call",)
@@ -414,7 +418,7 @@ def play_expresso(rng, start, skill):
 
 
 def play_mtt(rng, start, skill):
-    """MTT à tables de 3 (comme le vrai TRIDENT SPACE KO), avec ou sans primes : on joue la table du héros ; les
+    """MTT à tables de 3 (TRIDENT SPACE KO, comme le vrai) ou de 6 (les autres), avec ou sans primes : on joue la table du héros ; les
     adversaires éliminés sont remplacés (rééquilibrage) ; place finale d'après la taille du champ restant."""
     tname, price, ko, (fmin, fmax), level_s, _ = rng.choices(MTT_FORMATS, weights=[f[5] for f in MTT_FORMATS])[0]
     rake = round(price * 0.1, 2)
@@ -424,7 +428,8 @@ def play_mtt(rng, start, skill):
     field = rng.randint(fmin, fmax)
     tid = rng.randint(1_100_000_000, 1_199_999_999)
     hid = rng.randint(10 ** 18, 9 * 10 ** 18)
-    table_no = rng.randint(1, field // 3)
+    size = 3 if tname.startswith("TRIDENT") else 6                    # joueurs par table
+    table_no = rng.randint(1, field // size)
     used = set()
 
     def remaining(n):
@@ -435,11 +440,11 @@ def play_mtt(rng, start, skill):
         return {"name": fake_name(rng, used), "stack": max(200, int(avg * rng.lognormvariate(0, 0.5))), "seat": seat,
                 "bounty": round(b0 * (1 + rng.random() * n / 35), 2)}
 
-    seats = rng.sample([1, 2, 3], 3)
+    seats = rng.sample(range(1, size + 1), size)
     players = [{"name": HERO, "stack": 500, "seat": seats[0], "bounty": b0}] + \
               [{"name": fake_name(rng, used), "stack": 500, "seat": s, "bounty": b0} for s in seats[1:]]
     players.sort(key=lambda p: p["seat"])
-    button, t, hands, n, cash_bounty, place = rng.choice([1, 2, 3]), start, [], 1, 0.0, None
+    button, t, hands, n, cash_bounty, place = rng.choice(seats), start, [], 1, 0.0, None
     cap = rng.randint(95, 140)
     while n <= cap:
         lvl = min(int((t - start).total_seconds() // level_s), len(LEVELS) - 1)
@@ -447,7 +452,7 @@ def play_mtt(rng, start, skill):
         ante = max(1, int(bb * 0.15))
         header = (f'Winamax Poker - Tournament "{tname}" buyIn: {buyin_txt} level: {lvl + 1} - HandId: #{hid}-'
                   f'{n}-{int(t.timestamp())} - Holdem no limit ({ante}/{sb}/{bb}) - {t:%Y/%m/%d %H:%M:%S} UTC')
-        table = f"Table: '{tname}({tid})#{table_no:04d}' 3-max (real money) Seat #{button} is the button"
+        table = f"Table: '{tname}({tid})#{table_no:04d}' {size}-max (real money) Seat #{button} is the button"
         h = HandSim(rng, players, button, sb, bb, ante, skill)
         seat_line = ((lambda p: f"Seat {p['seat']}: {p['name']} ({p['stack']}, {money(p['bounty'])} bounty)") if ko
                      else (lambda p: f"Seat {p['seat']}: {p['name']} ({p['stack']})"))

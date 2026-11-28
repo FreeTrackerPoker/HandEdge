@@ -315,6 +315,16 @@ def header_buyin(first_line):
     return round(sum(parts), 2) if cur else 0.0
 
 
+def header_fee_share(first_line):
+    """Part des frais dans le buy-in de l'en-tête (« €0.93+€0.07 EUR » -> 0.07), 0 si une seule part ou freeroll."""
+    m = re.search(r"Tournament #\d+, (.*?) (?:Hold'em|Omaha|Razz|Stud|Mixed|Triple|5 Card|Courchevel|8-Game|HORSE)",
+                  first_line)
+    if not m or "Freeroll" in m.group(1):
+        return 0.0
+    parts, cur = money_parts(m.group(1))
+    return parts[-1] / sum(parts) if cur and len(parts) >= 2 and sum(parts) > 0 else 0.0
+
+
 def header_currency(first_line):
     m = re.search(r"Tournament #\d+, (.*?) Hold'em", first_line)
     if m:
