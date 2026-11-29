@@ -134,10 +134,9 @@
   }
 
   // ---------------- dashboard ----------------
-  /* sous le profit : « dont rake … » et, sur une 2e ligne, « dont cash … » (seulement si on mélange tournois et cash) */
+  /* sous le profit : « dont cash … » si on mélange tournois et cash, sinon le nombre de jours joués */
   function profitHint(s, days) {
-    const parts = [s.fee ? `dont rake ${seur(-s.fee)}` : "", s.cash && s.n ? `dont cash ${seur(s.cashProfit)}` : ""].filter(Boolean);
-    return parts.length ? parts.join("<br>") : `${numFmt.format(days)} jours joués`;
+    return s.cash && s.n ? `dont cash ${seur(s.cashProfit)}` : `${numFmt.format(days)} jours joués`;
   }
   function renderKpis(s, list) {
     const days = new Set(list.map((t) => A.ymd(local(t)))).size;
