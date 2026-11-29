@@ -134,10 +134,15 @@
   }
 
   // ---------------- dashboard ----------------
+  /* sous le profit : « dont rake … » et, sur une 2e ligne, « dont cash … » (seulement si on mélange tournois et cash) */
+  function profitHint(s, days) {
+    const parts = [s.fee ? `dont rake ${seur(-s.fee)}` : "", s.cash && s.n ? `dont cash ${seur(s.cashProfit)}` : ""].filter(Boolean);
+    return parts.length ? parts.join("<br>") : `${numFmt.format(days)} jours joués`;
+  }
   function renderKpis(s, list) {
     const days = new Set(list.map((t) => A.ymd(local(t)))).size;
     const tiles = [
-      { lbl: "Profit", val: `<span class="${cls(s.profit)}">${seur(s.profit)}</span>`, hint: s.fee ? `dont rake ${seur(-s.fee)}` : `${numFmt.format(days)} jours joués`, main: true },
+      { lbl: "Profit", val: `<span class="${cls(s.profit)}">${seur(s.profit)}</span>`, hint: profitHint(s, days), main: true },
       { lbl: "ROI", val: `<span class="${cls(s.roi)}">${spct(s.roi)}</span>`, hint: s.n ? `buy-in moyen ${eur(s.avgBuyin)}` : "—" },
       { lbl: "Tournois", val: numFmt.format(s.n) + (s.cash ? `<span class="muted" style="font-size:14px"> + ${s.cash} cash</span>` : ""), hint: `${numFmt.format(s.hands)} mains` + (s.reentries ? ` · ${s.reentries} ré-entrée${s.reentries > 1 ? "s" : ""}` : "") },
       { lbl: "ITM", val: pct(s.itmRate), hint: "&nbsp;" },
