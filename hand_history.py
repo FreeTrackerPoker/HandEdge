@@ -250,4 +250,6 @@ def pushfold_spot(hand):
         did = describe(hero_action).replace(hand.hero + " ", "")
     return {"mode": "3p" if len(order) == 3 else "hu", "stacks": stacks, "order": order, "node": node,
             "hero_pos": hero_pos, "label": label, "index": index, "hero_did": did,
-            "ante": hand.ante, "sb": hand.sb, "bb": hand.bb}
+            "ante": hand.ante, "sb": hand.sb, "bb": hand.bb,
+            # prime de chaque joueur (€, ordre du solveur) dans les tournois KO, sinon None
+            "bounties": [hand.seat_of(pos[p]).get("bounty") for p in order]}

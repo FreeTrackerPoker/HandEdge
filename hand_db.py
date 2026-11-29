@@ -22,6 +22,7 @@ from stats import hand_stats
 
 DB_PATH = paths.data("hands.sqlite")
 SCHEMA_VERSION = "3"       # 3 : salle (room) + positions UTG/MP corrigées dans les stats
+RECORD_VERSION = "2"       # situations push/fold (colonne record) : 2 = primes des joueurs (KO) et grosse blinde
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -53,7 +54,31 @@ def connect(path=None):
         con.execute("ALTER TABLE files ADD COLUMN room TEXT")
         con.execute("UPDATE files SET room='winamax'")
         con.commit()
+    row = con.execute("SELECT value FROM meta WHERE key='records'").fetchone()
+    if row is None or row[0] != RECORD_VERSION:
+        update_records(con)
     return con
+
+
+def update_records(con):
+    """Recalcule les situations push/fold déjà en base (format de record changé), à partir du texte des mains :
+    pas besoin de relire les fichiers. Une seule fois par version (RECORD_VERSION)."""
+    files = {p: (name, kind, room) for p, name, kind, room in con.execute("SELECT path, name, kind, room FROM files")}
+    rows = con.execute("SELECT path, number, raw FROM hands WHERE record IS NOT NULL").fetchall()
+    out = []
+    for path, number, raw in rows:
+        name, kind, room = files.get(path, ("", "", None))
+        try:
+            parsed = rooms.parse_text(raw, rooms.get(room) if room else None)
+            hand = parsed[0][0]
+            hand.number = number
+            rec = R.record_for(hand, path, name, kind)
+        except Exception:            # main illisible : on garde l'ancien record
+            continue
+        out.append((json.dumps(rec) if rec else None, path, number))
+    with con:
+        con.executemany("UPDATE hands SET record=? WHERE path=? AND number=?", out)
+        con.execute("INSERT OR REPLACE INTO meta VALUES ('records', ?)", (RECORD_VERSION,))
 
 
 def forget_folder(con, folder):

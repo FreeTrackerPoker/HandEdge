@@ -74,7 +74,8 @@ def record_for(hand, path, tournament, kind, spot=None):
             "number": hand.number, "hand_id": hand.hand_id, "node": spot["node"], "mode": spot["mode"],
             "pos": POS_LABEL[(spot["mode"], spot["node"])], "label": spot["label"],
             "index": spot["index"], "cards": " ".join(hand.hero_cards), "stacks": spot["stacks"],
-            "order": spot["order"], "eff": eff, "action": action, "key": solve_key(spot)}
+            "order": spot["order"], "eff": eff, "action": action, "key": solve_key(spot),
+            "bounties": spot.get("bounties"), "bb": spot["bb"]}
 
 
 def key_from_json(k):

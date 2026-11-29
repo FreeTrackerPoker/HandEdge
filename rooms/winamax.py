@@ -198,6 +198,12 @@ def fee_share(text):
     return parts[-1] / sum(parts) if len(parts) >= 2 and sum(parts) > 0 else 0.0
 
 
+def header_buyin_parts(first_line):
+    """Parts du buy-in dans l'en-tête d'une main de tournoi (« buyIn: 0.40€ + 0.50€ + 0.10€ » -> [0.4, 0.5, 0.1])."""
+    m = re.search(r"buyIn: (.*?) level", first_line)
+    return [float(x.replace(",", ".")) for x in re.findall(r"([\d.,]+)€", m.group(1))] if m else []
+
+
 def header_fee_share(first_line):
     """Part des frais dans le buy-in de l'en-tête d'une main de tournoi, 0 sinon."""
     m = re.search(r"buyIn: (.*?) level", first_line)

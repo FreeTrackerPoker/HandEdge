@@ -315,6 +315,16 @@ def header_buyin(first_line):
     return round(sum(parts), 2) if cur else 0.0
 
 
+def header_buyin_parts(first_line):
+    """Parts du buy-in dans l'en-tête d'une main de tournoi (« €0.23+€0.23+€0.04 EUR » -> [0.23, 0.23, 0.04])."""
+    m = re.search(r"Tournament #\d+, (.*?) (?:Hold'em|Omaha|Razz|Stud|Mixed|Triple|5 Card|Courchevel|8-Game|HORSE)",
+                  first_line)
+    if not m or "Freeroll" in m.group(1):
+        return []
+    parts, cur = money_parts(m.group(1))
+    return parts if cur else []
+
+
 def header_fee_share(first_line):
     """Part des frais dans le buy-in de l'en-tête (« €0.93+€0.07 EUR » -> 0.07), 0 si une seule part ou freeroll."""
     m = re.search(r"Tournament #\d+, (.*?) (?:Hold'em|Omaha|Razz|Stud|Mixed|Triple|5 Card|Courchevel|8-Game|HORSE)",
