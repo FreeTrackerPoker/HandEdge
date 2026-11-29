@@ -45,7 +45,8 @@ $env:TRACKER_ICON = (Resolve-Path "$Work\HandEdge.ico").Path
 Check "PyInstaller"
 
 Step "vérification : aucun module optionnel (extras\) dans l'appli"
-$bad = Get-ChildItem -Recurse "dist\HandEdge" | Where-Object { $_.FullName -match '\\extras(\\|$)|pf_review|tracker_pf|pushfold_|range_equity' }
+# -cmatch : sensible à la casse, sinon le dossier Qt « PySide6\qml\Qt3D\Extras » est pris pour extras\
+$bad = Get-ChildItem -Recurse "dist\HandEdge" | Where-Object { $_.FullName -cmatch '\\extras(\\|$)|pf_review|tracker_pf|pushfold_|range_equity' }
 if ($bad) { $bad | ForEach-Object { $_.FullName }; throw "Un module optionnel (extras\) ou ses tables sont dans l'appli" }
 
 Step "vérification : fuseaux horaires (tzdata) embarqués"
