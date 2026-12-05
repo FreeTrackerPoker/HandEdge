@@ -1667,6 +1667,46 @@
   /* Animation entre deux étapes consécutives : jetons misés (joueur -> table), ramassés (table -> pot),
      rendus (table -> joueur) et gagnés (pot -> joueur). */
   const FLY_MS = 420;
+  /* Mises qui se chevauchent (ex. deux joueurs voisins en bas de la table, grosse mise avec 3 piles et son montant) :
+     une fois la table dessinée, on mesure la place réelle de chaque mise et on écarte celles qui se touchent entre elles,
+     ou qui touchent le board, le pot ou un siège, juste ce qu'il faut (décalage CSS translate, en px). */
+  function separateBets(felt) {
+    const bets = [...felt.querySelectorAll(".bet")];
+    if (!bets.length) return;
+    const GAP = 6;
+    const fixed = [...felt.querySelectorAll(".boardrow > *, .pot-row > *:not(.empty), .seat .box, .seat .cards2")].map((e) => e.getBoundingClientRect());
+    const off = bets.map(() => [0, 0]);
+    const apply = () => bets.forEach((b, i) => { b.style.translate = off[i][0] || off[i][1] ? `${off[i][0]}px ${off[i][1]}px` : ""; });
+    const push = (i, r, o, share) => {           // écarte la mise i du rectangle o (share : part du déplacement pour i)
+      const ox = Math.min(r.right, o.right) - Math.max(r.left, o.left) + GAP, oy = Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) + GAP;
+      if (ox <= GAP || oy <= GAP) return false;
+      const cx = (r.left + r.right - o.left - o.right) / 2, cy = (r.top + r.bottom - o.top - o.bottom) / 2;
+      if (ox < oy) off[i][0] += (cx >= 0 ? 1 : -1) * ox * share;      // le plus court des deux : horizontal ou vertical
+      else off[i][1] += (cy >= 0 ? 1 : -1) * oy * share;
+      return true;
+    };
+    for (let it = 0; it < 8; it++) {
+      const rs = bets.map((b) => b.getBoundingClientRect());
+      let moved = false;
+      for (let i = 0; i < bets.length; i++) {
+        for (let j = i + 1; j < bets.length; j++) {
+          const a = push(i, rs[i], rs[j], 0.5);
+          if (a) push(j, rs[j], rs[i], 0.5);
+          moved = moved || a;
+        }
+        for (const o of fixed) moved = push(i, rs[i], o, 1) || moved;
+      }
+      if (!moved) break;
+      apply();
+    }
+  }
+  // centre réel d'une mise (après un éventuel écartement), sinon sa place prévue
+  const betCenter = (felt, el, fallback) => {
+    const p = el && el.querySelector(".pile");
+    if (!p) return fallback;
+    const r = p.getBoundingClientRect(), fr = felt.getBoundingClientRect();
+    return [r.left + r.width / 2 - fr.left, r.top + r.height / 2 - fr.top];
+  };
   function animateChips(felt, prev, cur, geo, bb) {
     if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const fr = felt.getBoundingClientRect();
@@ -1690,10 +1730,10 @@
       if (!a || !b) continue;
       const betEl = felt.querySelector(`.bet[data-i="${g.i}"]`);
       const wins = b.won > a.won + 1e-9;
-      if (b.bet > a.bet + 1e-9) fly(pct(g.seat), pct(g.bet), b.bet - a.bet, betEl);                       // mise
+      if (b.bet > a.bet + 1e-9) fly(pct(g.seat), betCenter(felt, betEl, pct(g.bet)), b.bet - a.bet, betEl);   // mise
       else if (b.bet < a.bet - 1e-9 && b.stack > a.stack + 1e-9 && !wins) fly(pct(g.bet), pct(g.seat), a.bet - b.bet); // rendue
       else if (b.bet < a.bet - 1e-9) { fly(pct(g.bet), potXY(), a.bet - b.bet, potEl); swept = true; }    // au pot
-      if (wins) fly(potXY(), pct(g.bet), b.won - a.won, betEl);                                           // gagnés : devant le gagnant
+      if (wins) fly(potXY(), betCenter(felt, betEl, pct(g.bet)), b.won - a.won, betEl);                   // gagnés : devant le gagnant
     }
     return swept;
   }
@@ -1788,6 +1828,7 @@
       <div class="boardrow">${board}</div><div class="pot-row">${st.pot > 0 ? `<div class="pot-pile">${pileHtml(st.pot, d.bb)}</div>` : `<div class="pot-pile empty"></div>`}${potLabel}</div></div>`;
     $("#rp-felt").classList.toggle("crowded", max >= 7);      // 7 joueurs et plus : sièges compacts
     $("#rp-felt").innerHTML = html;
+    separateBets($("#rp-felt"));
     if (animFrom) animateChips($("#rp-felt"), animFrom, st, geo, d.bb);
 
     // contrôles
