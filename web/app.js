@@ -1543,6 +1543,26 @@
     window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
   });
   $("#dr-resize").addEventListener("dblclick", () => { localStorage.removeItem("tracker.dw"); setDW(defaultDW()); });
+  /* Panneau normal : la table prend toute la hauteur que laissent l'en-tête, les contrôles et la carte « Tags et note »
+     (mesurés, au lieu d'une réserve fixe prudente qui la rendait petite) ; les colonnes du bas gardent 200 px au moins (min-height de .dr-cols).
+     Plein écran : réglé en CSS (voir app.css). */
+  function fitFelt() {
+    const felt = $("#rp-felt"), dr = $("#drawer");
+    if (!felt || !state.rp.open || state.rp.wide || dr.hidden) { if (felt) felt.style.maxWidth = ""; return; }
+    const area = felt.parentElement, cs = getComputedStyle(area);
+    const tags = $("#rp-note").closest(".card"), tagsH = $("#rp-note").getBoundingClientRect().bottom - tags.getBoundingClientRect().top
+      + parseFloat(getComputedStyle(tags).paddingBottom) + 1;
+    const twoCols = getComputedStyle($(".dr-cols")).gridTemplateColumns.split(" ").length > 1;
+    const colsH = twoCols ? Math.max(tagsH, 200) : tagsH + 14 + 200;       // une colonne : actions puis tags l'un sous l'autre
+    const ctrl = $(".rp-controls"), ctrlH = ctrl.getBoundingClientRect().height + parseFloat(getComputedStyle(ctrl).marginTop);
+    const body = $(".dr-body"), bodyPad = parseFloat(getComputedStyle(body).paddingBottom);
+    const free = dr.clientHeight - $(".dr-head").getBoundingClientRect().height - ctrlH - colsH - 14 - bodyPad
+      - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2;
+    felt.style.maxWidth = Math.max(300, Math.floor(free * 2.05)) + "px";
+    const over = dr.scrollHeight - dr.clientHeight;          // vérification : s'il dépasse encore (mesure imparfaite), on réduit d'autant
+    if (over > 0) felt.style.maxWidth = Math.max(300, Math.floor((free - over) * 2.05)) + "px";
+  }
+  new ResizeObserver(() => { if (state.rp.open && state.rp.data) { fitFelt(); separateBets($("#rp-felt")); } }).observe($("#drawer"));
 
   async function openReplayer(t, n, ctx, idx, label) {
     stopPlay();
@@ -1842,6 +1862,7 @@
       <div class="boardrow">${board}</div><div class="pot-row">${st.pot > 0 ? `<div class="pot-pile">${pileHtml(st.pot, d.bb)}</div>` : `<div class="pot-pile empty"></div>`}${potLabel}</div></div>`;
     $("#rp-felt").classList.toggle("crowded", max >= 7);      // 7 joueurs et plus : sièges compacts
     $("#rp-felt").innerHTML = html;
+    fitFelt();                                   // taille provisoire (recalculée à la fin, une fois tags et note dessinés)
     separateBets($("#rp-felt"));
     if (animFrom) animateChips($("#rp-felt"), animFrom, st, geo, d.bb);
 
@@ -1865,6 +1886,9 @@
 
     renderNotes();
     renderHandList();
+    // tout est dessiné (tags et note compris) : taille de la table mesurée pour de bon, puis mises écartées
+    fitFelt();
+    separateBets($("#rp-felt"));
   }
 
   /* Journal : les cartes en fin de ligne (« Flop : 9c 3c 2s », « Hero montre Th Tc ») deviennent des mini-cartes */

@@ -485,9 +485,9 @@ body.rp-open:not(.rp-wide) .drawer:not([hidden]) { display: flex; flex-direction
 body:not(.rp-wide) .dr-head { flex: none; }
 body:not(.rp-wide) .dr-body { flex: 1 1 0; min-height: 520px; display: flex; flex-direction: column; }
 body:not(.rp-wide) .dr-body > .table-area, body:not(.rp-wide) .dr-body > .rp-controls { flex: none; }
-body:not(.rp-wide) .drawer .felt { max-width: max(300px, calc((100vh - 644px) * 2.05)); margin: 0 auto; }
-.not-mac body:not(.rp-wide) .drawer .felt { max-width: max(300px, calc((100vh - 684px) * 2.05)); }
-body:not(.rp-wide) .dr-body > .dr-cols { flex: 1 1 0; min-height: 270px; grid-template-rows: minmax(min-content, 1fr) auto; }   /* min-content : « Tags et note » jamais coupée */
+body:not(.rp-wide) .drawer .felt { max-width: max(300px, calc((100vh - 644px) * 2.05)); margin: 0 auto; }   /* réserve fixe : remplacée par fitFelt() (app.js), qui mesure */
+body:not(.rp-wide) textarea#rp-note { min-height: 80px; }
+body:not(.rp-wide) .dr-body > .dr-cols { flex: 1 1 0; min-height: 200px; grid-template-rows: minmax(min-content, 1fr) auto; }   /* min-content : « Tags et note » jamais coupée */
 body:not(.rp-wide) .dr-cols > .rp-log-card { min-height: 0; display: flex; flex-direction: column; }
 body:not(.rp-wide) .rp-log-card > .rp-log, body:not(.rp-wide) .rp-log-card > .rp-list { flex: 1 1 0; min-height: 60px; max-height: none; }
 tr.playing td { background: var(--accent-soft) !important; }
