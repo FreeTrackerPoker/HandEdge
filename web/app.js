@@ -55,6 +55,7 @@
     current: "dashboard",
     detail: null,
     tdCurve: localStorage.getItem("tracker.tdcurve") || "bb",
+    tdOrder: localStorage.getItem("tracker.tdorder") || "asc",        // fiche tournoi : mains de la plus ancienne (asc) ou la plus récente d'abord
     cal: localStorage.getItem("tracker.cal") || "last",
     tl: { sort: { key: "date", asc: false }, search: "", limit: 150 },
     ss: { sort: { key: "date", asc: false }, limit: 60, open: null },
@@ -119,16 +120,17 @@
     options($("#f-room"), roomsHere.map(([r, c]) => [r, `${roomLabel(r)}  (${c})`]), f.room, NARROW.matches ? "Salles" : "Toutes les salles");
     $("#f-room").hidden = roomsHere.length < 2 && !f.room;
     const byRoom = ts.filter((t) => !f.room || t.room === f.room);
-    const kinds = ["sng", "mtt", "cash"].filter((k) => byRoom.some((t) => t.kind === k));
-    options($("#f-kind"), kinds.map((k) => [k, A.KINDS[k]]), f.kind, NARROW.matches ? "Types" : "Tous les types");
-    const kindHere = state.current === "cash" ? "cash" : f.kind;      // page Cash game : type forcément cash
-    const byKind = byRoom.filter((t) => !kindHere || t.kind === kindHere);
+    const tourn = state.current === "tournaments";                    // page Tournois : sans le cash game
+    const kinds = ["sng", "mtt", "cash"].filter((k) => byRoom.some((t) => t.kind === k) && !(tourn && k === "cash"));
+    const kindHere = state.current === "cash" ? "cash" : tourn && f.kind === "cash" ? "" : f.kind;   // page Cash game : type forcément cash
+    options($("#f-kind"), kinds.map((k) => [k, A.KINDS[k]]), kindHere, NARROW.matches ? "Types" : "Tous les types");
+    const byKind = byRoom.filter((t) => (!kindHere || t.kind === kindHere) && !(tourn && t.kind === "cash"));
     const names = [...count(byKind, (t) => t.name)].sort((a, b) => b[1] - a[1]);
     options($("#f-name"), names.map(([n, c]) => [n, `${n}  (${c})`]), f.name, NARROW.matches ? "Formats" : "Tous les formats");
     const byName = byKind.filter((t) => !f.name || t.name === f.name);
     const buyins = [...count(byName.filter((t) => t.kind !== "cash"), (t) => t.buyin)].sort((a, b) => a[0] - b[0]);
     options($("#f-buyin"), buyins.map(([b, c]) => [b, `${buyinTxt(b)}  (${c})`]), f.buyin, NARROW.matches ? "Buy-ins" : "Tous les buy-ins");
-    $("#f-buyin").hidden = f.kind === "cash" || state.current === "cash";
+    $("#f-buyin").hidden = kindHere === "cash";
     $("#f-kind").hidden = state.current === "cash";
     $("#f-reset").hidden = f.period === "all" && !f.room && !f.kind && !f.name && f.buyin === "";
   }
@@ -204,7 +206,7 @@
       const pts = A.bbCurve(state.data.series, list.map((t) => t.id), undefined, evReady ? state.ev.adj : null);
       $("#curve-title").textContent = "Gains en big blinds";
       $("#curve-sub").innerHTML = `${numFmt.format(pts.hands || 0)} mains · <span class="legend"><span><i></i>réel ${bbTxt(pts.total || 0)}</span>` +
-        (evReady ? `<span><i class="ev"></i>all-in EV ${bbTxt(pts.total2 || 0)}</span><span>chance ${bbTxt((pts.total || 0) - (pts.total2 || 0))}</span>` : `<span class="dim">all-in EV : calcul en cours ${evProgress()}</span>`) + "</span>";
+        (evReady ? `<span><i class="ev"></i>all-in EV ${bbTxt(pts.total2 || 0)}</span><span>chance ${bbTxt((pts.total || 0) - (pts.total2 || 0))}</span>` : `<span class="dim">all-in EV : ${evWaitText()}</span>`) + "</span>";
       Charts.lineChart(host, pts, {
         fill: true,
         fmtY: (v) => numFmt.format(v),
@@ -226,6 +228,7 @@
   // Colonne : {k, t (titre), l (à gauche), lock (toujours affichée, en tête), opt (en plus : masquée au départ),
   //            v (valeur de tri), h (HTML de la cellule), c (classe de la cellule)}. Tableaux : COL_SETS[id du <table>].
   const COL_SETS = {};
+  const COL_RENDER = {};      // tableau hors des pages de liste (fiche tournoi) : fonction qui le redessine
   const colCfg = (() => {
     let c = {};
     try { c = JSON.parse(localStorage.getItem("tracker.cols") || "{}") || {}; } catch { c = {}; }
@@ -261,7 +264,7 @@
         hide: COL_SETS[id].filter((c) => !c.opt && !c.lock && !on.has(c.k)).map((c) => c.k),
         show: COL_SETS[id].filter((c) => c.opt && on.has(c.k)).map((c) => c.k) };
       localStorage.setItem("tracker.cols", JSON.stringify(colCfg));
-      update();
+      (COL_RENDER[id] || update)();
     };
     fill();
     document.body.appendChild(menu);
@@ -273,7 +276,7 @@
       const b = e.target.closest("button");
       if (!b) return;
       if (b.classList.contains("col-reset")) {
-        delete colCfg[id]; localStorage.setItem("tracker.cols", JSON.stringify(colCfg)); fill(); update(); return;
+        delete colCfg[id]; localStorage.setItem("tracker.cols", JSON.stringify(colCfg)); fill(); (COL_RENDER[id] || update)(); return;
       }
       const it = b.closest(".col-it"), sib = b.dataset.d === "-1" ? it.previousElementSibling : it.nextElementSibling;
       if (!sib || !sib.classList.contains("col-it")) return;
@@ -377,10 +380,11 @@
   function update() {
     save();
     remember();
+    if (!state.data) return;           // données pas encore arrivées (ex. EV all-in prête avant elles) : load() affichera
     renderFilters();
     if (renderWelcome()) return;
     const list = A.filterTournaments(state.data.tournaments, state.f);
-    if (state.current === "tournaments") return renderTournaments(list);
+    if (state.current === "tournaments") return renderTournaments(tournamentsOnly());
     if (state.current === "sessions") return renderSessions(list);
     if (state.current === "cash") return renderCash();
     if (state.current === "calendar") return renderCalendar(list);
@@ -808,6 +812,12 @@
     root.querySelectorAll("tr[data-id]").forEach((tr) => tr.addEventListener("click", (e) => { e.stopPropagation(); openTournament(Number(tr.dataset.id)); }));
   }
 
+  /* Page Tournois : tournois seulement (le cash game a sa page) ; un filtre « Cash game » choisi ailleurs est ignoré ici. */
+  function tournamentsOnly() {
+    const f = state.f.kind === "cash" ? Object.assign({}, state.f, { kind: "" }) : state.f;
+    return A.filterTournaments(state.data.tournaments, f).filter((t) => t.kind !== "cash");
+  }
+
   function renderTournaments(list) {
     const q = state.tl.search.trim().toLowerCase();
     let rows = q ? list.filter((t) => t.name.toLowerCase().includes(q)) : list.slice();
@@ -816,7 +826,7 @@
     const dir = col.k === "place" ? (state.tl.sort.asc ? -1 : 1) : (state.tl.sort.asc ? 1 : -1);    // place : 1er clic = meilleures d'abord
     rows.sort((a, b) => { const x = col.v(a), y = col.v(b); if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1; return (x < y ? -1 : x > y ? 1 : 0) * dir; });
     const s = A.summarize(rows);
-    $("#tl-sub").innerHTML = `${numFmt.format(rows.length)} parties · profit <span class="${cls(s.profit)}">${seur(s.profit)}</span>` + (s.n ? ` · ROI <span class="${cls(s.roi)}">${spct(s.roi)}</span>` : "");
+    $("#tl-sub").innerHTML = `${numFmt.format(rows.length)} tournoi${rows.length > 1 ? "s" : ""} · profit <span class="${cls(s.profit)}">${seur(s.profit)}</span>` + (s.n ? ` · ROI <span class="${cls(s.roi)}">${spct(s.roi)}</span>` : "");
     const tbl = $("#tl-table");
     const shown = rows.slice(0, state.tl.limit);
     tbl.innerHTML = sortableHead(colsShown("tl-table"), state.tl.sort, (srt) => { state.tl.sort = srt; renderTournaments(list); }, tbl) +
@@ -859,6 +869,26 @@
     state.detail.data = data;
     renderTournamentDetail();
   }
+
+  // tableau des mains de la fiche tournoi : colonnes réglables (bouton « Colonnes ») ; ord : clic = sens chronologique
+  const TD_COLS = [
+    { k: "n", t: "#", l: 1, lock: 1, ord: 1, c: () => "dim", h: (h) => h.n },
+    { k: "time", t: "Heure", l: 1, ord: 1, h: (h) => { const tm = A.utc(h.time); return tm ? timeTxt(tm) : ""; } },
+    { k: "level", t: "Niveau", l: 1, opt: 1, h: (h) => esc(h.level || "—") },
+    { k: "blinds", t: "Blindes", l: 1, h: (h) => `${chips(h.sb)}/${chips(h.bb)}${h.ante ? `<span class="dim"> (${chips(h.ante)})</span>` : ""}` },
+    { k: "players", t: "Joueurs", h: (h) => h.players },
+    { k: "pos", t: "Position", l: 1, h: (h) => esc(h.pos) },
+    { k: "cards", t: "Cartes", l: 1, h: (h) => cardsHtml(h.cards) },
+    { k: "stack", t: "Stack", h: (h) => `${numFmt.format(Math.round(h.stack / h.bb))} <span class="dim">BB</span>` },
+    { k: "stackc", t: "Stack (jetons)", opt: 1, h: (h) => chips(h.stack) },
+    { k: "pre", t: "Préflop", l: 1, h: (h) => actsHtml(h.acts[0], true) },
+    { k: "post", t: "Flop · Turn · River", l: 1, h: (h) => h.acts.slice(1).map((a) => actsHtml(a, false)).filter(Boolean).join('<span class="dim"> · </span>') || '<span class="dim">—</span>' },
+    { k: "board", t: "Board", l: 1, c: () => "board", h: (h) => (h.board.length ? cardsHtml(h.board) : '<span class="dim">—</span>') },
+    { k: "net", t: "Résultat", c: (h) => cls(h.net), h: (h) => `${h.net > 0 ? "+" : h.net < 0 ? "−" : ""}${numFmt.format(Math.abs(h.net_bb))} BB` },
+    { k: "netc", t: "Résultat (jetons)", opt: 1, c: (h) => cls(h.net), h: (h) => `${h.net > 0 ? "+" : h.net < 0 ? "−" : ""}${chips(Math.abs(h.net))}` },
+  ];
+  COL_SETS["td-hands"] = TD_COLS;
+  COL_RENDER["td-hands"] = () => state.detail && state.detail.data && renderTournamentDetail();
 
   function renderTournamentDetail() {
     const { t, data } = state.detail;
@@ -904,21 +934,19 @@
 
     // tableau des mains
     const tbl = $("#td-hands");
-    tbl.innerHTML = `<thead><tr><th class="l">#</th><th class="l">Heure</th><th class="l">Blindes</th><th>Joueurs</th><th class="l">Position</th><th class="l">Cartes</th><th>Stack</th><th class="l">Préflop</th><th class="l">Flop · Turn · River</th><th class="l">Board</th><th>Résultat</th></tr></thead><tbody>` +
-      hs.map((h) => {
-        const tm = A.utc(h.time);
-        const post = h.acts.slice(1).map((a) => actsHtml(a, false)).filter(Boolean);
-        return `<tr data-n="${h.n}" data-hand="${t.id}.${h.n}">
-          <td class="l dim">${h.n}</td><td class="l">${tm ? timeTxt(tm) : ""}</td>
-          <td class="l">${chips(h.sb)}/${chips(h.bb)}${h.ante ? `<span class="dim"> (${chips(h.ante)})</span>` : ""}</td>
-          <td>${h.players}</td><td class="l">${esc(h.pos)}</td><td class="l">${cardsHtml(h.cards)}</td>
-          <td>${numFmt.format(Math.round(h.stack / h.bb))} <span class="dim">BB</span></td>
-          <td class="l">${actsHtml(h.acts[0], true)}</td>
-          <td class="l">${post.join('<span class="dim"> · </span>') || '<span class="dim">—</span>'}</td>
-          <td class="l board">${h.board.length ? cardsHtml(h.board) : '<span class="dim">—</span>'}</td>
-          <td class="${cls(h.net)}">${h.net > 0 ? "+" : h.net < 0 ? "−" : ""}${numFmt.format(Math.abs(h.net_bb))} BB</td></tr>`;
-      }).join("") + "</tbody>";
+    // clic sur « # » ou « Heure » : plus anciennes d'abord <-> plus récentes d'abord (le replayer garde l'ordre du jeu)
+    const asc = state.tdOrder !== "desc", ord = `sorted${asc ? " asc" : ""}`;
+    const rows = asc ? hs : hs.slice().reverse();
+    const tip = `title="Cliquer pour voir les mains ${asc ? "les plus récentes" : "les plus anciennes"} d'abord"`;
+    const cols = colsShown("td-hands");
+    tbl.innerHTML = `<thead><tr>${cols.map((c) => `<th class="${[c.l ? "l" : "", c.ord ? ord + " td-order" : ""].filter(Boolean).join(" ")}"${c.ord ? " " + tip : ""}>${c.t}</th>`).join("")}</tr></thead><tbody>` +
+      rows.map((h) => `<tr data-n="${h.n}" data-hand="${t.id}.${h.n}">${colCells(cols, h)}</tr>`).join("") + "</tbody>";
     tbl.querySelectorAll("tr[data-n]").forEach((tr) => tr.addEventListener("click", () => openReplayer(t.id, Number(tr.dataset.n), hs.map((h) => [t.id, h.n]), undefined, t.name)));
+    tbl.querySelectorAll("th.td-order").forEach((th) => th.addEventListener("click", () => {
+      state.tdOrder = asc ? "desc" : "asc";
+      localStorage.setItem("tracker.tdorder", state.tdOrder);
+      renderTournamentDetail();
+    }));
     const rp = state.rp;
     if (drawerOpen() && rp.t === t.id && rp.ctx.length <= 1) {     // rechargement avec une main ouverte : on retrouve la liste
       rp.ctx = hs.map((h) => [t.id, h.n]); rp.idx = Math.max(0, hs.findIndex((h) => h.n === rp.n)); rp.label = t.name;
@@ -1274,7 +1302,7 @@
   }
   const stamp = () => A.ymd(new Date());
   $("#tl-csv").addEventListener("click", () => {
-    const list = A.filterTournaments(state.data.tournaments, state.f);
+    const list = tournamentsOnly();
     const q = state.tl.search.trim().toLowerCase();
     const rows = (q ? list.filter((t) => t.name.toLowerCase().includes(q)) : list).slice().reverse();
     downloadCSV(`tournois-${stamp()}.csv`,
@@ -1513,9 +1541,9 @@
     500: ["#7c3aed", "#ede9fe"], 1000: ["#eab308", "#422006"], 5000: ["#ea580c", "#ffedd5"], 25000: ["#db2777", "#fce7f3"],
     100000: ["#0284c7", "#e0f2fe"], 500000: ["#0f766e", "#ccfbf1"], 1e6: ["#92400e", "#fde68a"], 5e6: ["#475569", "#f1f5f9"],
     25e6: ["#be123c", "#ffe4e6"], 1e8: ["#111827", "#fbbf24"] };
-  /* Montant -> piles [{den, n}] (plus grosse valeur d'abord) : jetons trop petits par rapport à la blinde ignorés,
-     4 piles au plus (6 pour le pot). Le montant exact reste écrit à côté. */
-  function chipStacks(x, bb, maxStacks) {
+  /* Montant -> jetons par valeur [{den, n}] (plus grosse valeur d'abord), décomposition exacte jusqu'au jeton de 1.
+     Le montant exact reste aussi écrit à côté. */
+  function chipStacks(x, bb) {
     const scale = Number.isInteger(x) && Number.isInteger(bb) && bb >= 1 ? 1 : 100;        // cash en € : centimes
     let v = Math.round(x * scale);
     // tous les jetons jusqu'à 1 : la pile représente le montant exact
@@ -1526,7 +1554,32 @@
       if (n > 0) { out.push({ den: dn, n, scale }); v -= n * dn; }
     }
     if (!out.length && x > 0) out.push({ den: dens[dens.length - 1], n: 1, scale });
-    return out.slice(0, maxStacks || 6);
+    return out;
+  }
+  /* Jetons -> 3 piles au plus (choix de l'utilisateur, 2026-12-04) : une pile peut mélanger plusieurs valeurs voisines
+     (plus gros jeton sur le dessus). Découpage qui équilibre la hauteur des piles ; 10 jetons dessinés au plus par pile,
+     au moins un de chaque valeur (le détail exact est dans l'infobulle). */
+  const MAX_PILES = 3, MAX_CHIPS = 10;
+  function groupStacks(st) {
+    const h = st.map((s) => Math.min(s.n, MAX_CHIPS));
+    const sum = (a, b) => h.slice(a, b).reduce((t, x) => t + x, 0);
+    const k = st.length;
+    if (k <= MAX_PILES) return st.map((s) => [s]);
+    let best = null;
+    for (let i = 1; i < k - 1; i++) for (let j = i + 1; j < k; j++) {
+      const cost = Math.max(sum(0, i), sum(i, j), sum(j, k));
+      if (!best || cost < best.cost) best = { cost, i, j };
+    }
+    return [st.slice(0, best.i), st.slice(best.i, best.j), st.slice(best.j)];
+  }
+  function visibleChips(group) {     // nombre de jetons dessinés par valeur, MAX_CHIPS au total au plus
+    const v = group.map((s) => Math.min(s.n, MAX_CHIPS));
+    while (v.reduce((t, x) => t + x, 0) > MAX_CHIPS) {
+      const i = v.indexOf(Math.max(...v));
+      if (v[i] <= 1) break;
+      v[i]--;
+    }
+    return v;
   }
   const denTxt = (s) => (s.scale === 100 ? (s.den >= 100 ? `${s.den / 100} €` : `${s.den} c`) : numFmt.format(s.den));
   /* Valeur écrite sur le jeton : 25, 500, 1K, 25K, 1M… (cash : 5c, 1€, 25€) */
@@ -1535,13 +1588,18 @@
     const v = s.den;
     return v >= 1e6 ? `${v / 1e6}M` : v >= 1000 ? `${v / 1000}K` : String(v);
   };
-  function pileHtml(x, bb, maxStacks) {
-    const st = chipStacks(x, bb, maxStacks);
+  function pileHtml(x, bb) {
+    const st = chipStacks(x, bb);
     const tip = st.map((s) => `${s.n} × ${denTxt(s)}`).join(" + ");
-    return `<span class="pile" title="Jetons : ${esc(tip)}">` + st.map((s) => {
-      const n = Math.min(s.n, 9), [c, e] = CHIP_COL[s.den] || ["#64748b", "#fff"];
-      return `<span class="stack" style="height:${13 + (n - 1) * 3.2}px">` +
-        Array.from({ length: n }, (_, i) => `<i class="ck" style="--c:${c};--e:${e};bottom:${i * 3.2}px">${i === n - 1 ? `<b>${chipLabel(s)}</b>` : ""}</i>`).join("") + "</span>";
+    return `<span class="pile" title="Jetons : ${esc(tip)}">` + groupStacks(st).map((group) => {
+      const vis = visibleChips(group), chips = [];
+      // de bas en haut : petites valeurs en bas, plus gros jeton sur le dessus (choix de l'utilisateur, 2026-12-04)
+      for (let g = group.length - 1; g >= 0; g--) for (let i = 0; i < vis[g]; i++) chips.push(group[g]);
+      const n = chips.length;
+      return `<span class="stack" style="height:${13 + (n - 1) * 3.2}px">` + chips.map((s, i) => {
+        const [c, e] = CHIP_COL[s.den] || ["#64748b", "#fff"];
+        return `<i class="ck" style="--c:${c};--e:${e};bottom:${i * 3.2}px">${i === n - 1 ? `<b>${chipLabel(s)}</b>` : ""}</i>`;
+      }).join("") + "</span>";
     }).join("") + "</span>";
   }
   /* Animation entre deux étapes consécutives : jetons misés (joueur -> table), ramassés (table -> pot),
@@ -1656,7 +1714,7 @@
       // devant le joueur : sa mise du tour, ou à la fin de la main le pot qu'il a gagné (pas encore rangé dans son tapis)
       const front = p.bet > 0 ? p.bet : p.won > 0 ? p.won : 0;
       const side = c < -0.35 ? " anchor-l" : c > 0.35 ? " anchor-r" : "";    // côtés : la pile s'étale vers le centre
-      if (front) html += `<div class="bet${p.bet > 0 ? "" : " won-pile"}${side}" data-i="${geo[s.name].i}" style="left:${geo[s.name].bet[0]}%;top:${geo[s.name].bet[1]}%">${pileHtml(front, d.bb, 6)}<span class="bet-amt">${p.bet > 0 ? "" : "+"}${amt(front)}</span></div>`;
+      if (front) html += `<div class="bet${p.bet > 0 ? "" : " won-pile"}${side}" data-i="${geo[s.name].i}" style="left:${geo[s.name].bet[0]}%;top:${geo[s.name].bet[1]}%">${pileHtml(front, d.bb)}<span class="bet-amt">${p.bet > 0 ? "" : "+"}${amt(front)}</span></div>`;
       if (s.seat === d.button) html += `<div class="dealer" style="left:${50 + 37 * Math.cos(a - 0.42)}%;top:${50 + 40 * Math.sin(a - 0.42)}%">D</div>`;   // côté opposé à la mise
     }
     const board = st.board.map((cd) => pcHtml(cd)).join("");
@@ -1665,7 +1723,7 @@
     const potLabel = st.pot > 0 || onTable > 0
       ? `<div class="pot">${st.pot > 0 ? `Pot ${amt(st.pot)}` : ""}${onTable > 0 ? `<span class="pot-total" title="Pot du milieu + mises posées devant les joueurs">${st.pot > 0 ? " · " : ""}total ${amt(st.pot + onTable)}</span>` : ""}</div>` : "";
     html += `<div class="center"><div class="street-tag">${esc(st.street)}</div>
-      <div class="boardrow">${board}</div><div class="pot-row">${st.pot > 0 ? `<div class="pot-pile">${pileHtml(st.pot, d.bb, 6)}</div>` : `<div class="pot-pile empty"></div>`}${potLabel}</div></div>`;
+      <div class="boardrow">${board}</div><div class="pot-row">${st.pot > 0 ? `<div class="pot-pile">${pileHtml(st.pot, d.bb)}</div>` : `<div class="pot-pile empty"></div>`}${potLabel}</div></div>`;
     $("#rp-felt").classList.toggle("crowded", max >= 7);      // 7 joueurs et plus : sièges compacts
     $("#rp-felt").innerHTML = html;
     if (animFrom) animateChips($("#rp-felt"), animFrom, st, geo, d.bb);
@@ -1926,7 +1984,7 @@
 
     // tapis
     if (!evReady) {
-      $("#st-ev-sub").textContent = "Calcul de l'équité des tapis en cours… " + evProgress();
+      $("#st-ev-sub").textContent = state.ev && state.ev.todo ? "Calcul de l'équité des tapis en cours… " + evProgress() : "Chargement de l'équité des tapis…";
       $("#st-ev").innerHTML = "";
       return;
     }
@@ -1945,6 +2003,8 @@
   }
   $("#st-size").addEventListener("click", (e) => { if (e.target.dataset.v !== undefined) { state.stSize = e.target.dataset.v; localStorage.setItem("tracker.stsize", state.stSize); update(); } });
   const evProgress = () => (state.ev && state.ev.todo ? `(${state.ev.done} / ${state.ev.todo} tournois)` : "");
+  // vrai calcul (nouveaux tapis) ou simple lecture du cache du serveur (quelques dixièmes de seconde au lancement)
+  const evWaitText = () => (state.ev && state.ev.todo ? `calcul en cours ${evProgress()}` : "chargement…");
 
   // ---------------- données et synchro ----------------
   async function load() {
@@ -2038,8 +2098,10 @@
     for (const v of Object.values(VIEWS)) if (v.onStart) v.onStart(h);
     poll();
   });
-  /* Vérification de l'état : toutes les 1,5 s pendant un import ou un calcul, sinon toutes les 10 s */
+  /* Vérification de l'état : toutes les 1,5 s pendant un import, un calcul ou l'attente de l'EV, sinon toutes les 10 s */
   (function pollLoop() {
-    setTimeout(async () => { await poll(); pollLoop(); }, progressInfo() ? 1500 : 10000);
+    // EV all-in pas encore reçue (lancement) : on redemande vite aussi, sinon « chargement » resterait jusqu'à 10 s
+    const evWaiting = !(state.ev && state.ev.ready);
+    setTimeout(async () => { await poll(); pollLoop(); }, progressInfo() || evWaiting ? 1500 : 10000);
   })();
 })();

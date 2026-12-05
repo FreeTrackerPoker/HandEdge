@@ -113,8 +113,9 @@ class State:
                 self.hands_payload = json.dumps(ix, ensure_ascii=False, separators=(",", ":")).encode()
                 self.hands_ready.set()
 
-        # Les mains sont à jour : la suite (EV all-in) est un calcul de fond, la page n'est plus « en mise à jour »
-        self.progress = {"phase": "ev", "done": 0, "todo": 0}
+        # Les mains sont à jour : la suite (EV all-in) est un calcul de fond, la page n'est plus « en mise à jour ».
+        # « Calcul de l'EV » n'est annoncé que s'il y a de nouveaux tapis à calculer (prog appelé par allin_ev)
+        self.progress = {"phase": ""}
         if after_refresh:
             self.refreshing = False
             self.last_refresh = time.time()

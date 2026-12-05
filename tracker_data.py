@@ -15,6 +15,56 @@ from hand_db import folder_filter
 from hand_history import parse_hand, replay_steps
 
 _cache = {}           # chemin -> (signature, résultat) : évite de relire résumés et mains à chaque reconstruction
+# ... gardé aussi sur le disque d'un lancement à l'autre (sinon ~2 s au démarrage à relire résumés et fichiers PokerStars)
+LIST_CACHE_PATH = paths.data("tracker_list_cache.pkl")
+_list_cache_state = {"loaded": False, "dirty": False}
+
+
+def _code_key():
+    """Empreinte du code qui calcule les résultats (ce module et les salles) : le cache disque est jeté dès que ce
+    code change (correction d'un lecteur de résumés…). Application compilée sans les sources : numéro de version."""
+    import hashlib
+    import version
+    h = hashlib.sha1(version.VERSION.encode())
+    here = os.path.dirname(os.path.abspath(__file__))
+    for f in [os.path.abspath(__file__)] + sorted(glob_rooms(here)):
+        try:
+            with open(f, "rb") as fh:
+                h.update(fh.read())
+        except OSError:
+            pass
+    return h.hexdigest()
+
+
+def glob_rooms(here):
+    import glob
+    return glob.glob(os.path.join(here, "rooms", "*.py"))
+
+
+def _load_list_cache():
+    import pickle
+    _list_cache_state["loaded"] = True
+    try:
+        with open(LIST_CACHE_PATH, "rb") as f:
+            key, data = pickle.load(f)
+        if key == _code_key():
+            for path, entry in data.items():
+                _cache.setdefault(path, entry)
+    except (OSError, EOFError, ValueError, TypeError, pickle.UnpicklingError, AttributeError, ImportError):
+        pass
+
+
+def _save_list_cache(seen):
+    import pickle
+    data = {p: _cache[p] for p in seen if p in _cache}
+    tmp = LIST_CACHE_PATH + ".tmp"
+    try:
+        with open(tmp, "wb") as f:
+            pickle.dump((_code_key(), data), f, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, LIST_CACHE_PATH)
+        _list_cache_state["dirty"] = False
+    except OSError:
+        pass
 
 
 def default_sources(con=None):
@@ -138,6 +188,9 @@ def tournament_list(con, src):
     buyin / prize / bounty sont la somme sur toutes les entrées.
     Pour le cash, prize = somme des gains des mains (déjà en €) et buyin = 0, comme l'onglet Stats.
     """
+    if not _list_cache_state["loaded"]:
+        _load_list_cache()
+    seen = []
     cond, args = folder_filter(src, "f.folder")
     agg = {p: (n, s or 0.0, eur or 0.0, d0, d1) for p, n, s, eur, d0, d1 in con.execute(
         "SELECT h.path, COUNT(*), SUM(json_extract(h.stats, '$.net_bb')), SUM(h.net), MIN(h.date), MAX(h.date) "
@@ -148,6 +201,7 @@ def tournament_list(con, src):
             f"SELECT path, name, kind, date, mtime, smtime, n_hands, room FROM files WHERE {cond}", args):
         room = rooms.get(room_name)
         n, net_bb, net_eur, d0, d1 = agg.get(path, (0, 0.0, 0.0, "", ""))
+        seen.append(path)
         status, entries, played, speed, ttype, currency = "ok", 1, 0, "", "", "EUR"
         field, field_exact = None, False
         parts = None
@@ -157,6 +211,7 @@ def tournament_list(con, src):
             if _cache.get(path, (None,))[0] != sig:
                 first = con.execute("SELECT substr(raw, 1, 300) FROM hands WHERE path=? LIMIT 1", (path,)).fetchone()
                 _cache[path] = (sig, (cash_sittings(con, path), cash_stakes(first[0].split("\n", 1)[0]) if first else None))
+                _list_cache_state["dirty"] = True
             parts, stakes = _cache[path][1]
             m["fee"] = sum(x["fee"] for x in parts)
             if room.NAME != "winamax":                 # devise de la table (Winamax : toujours l'euro)
@@ -171,6 +226,7 @@ def tournament_list(con, src):
                 resets, hdr_buyin, hdr_fee = stack_resets(con, path, room)
                 miss = missing_summary(con, path, room) if not blocks else None
                 _cache[path] = (sig, (blocks, resets, hdr_buyin, hdr_fee, miss))
+                _list_cache_state["dirty"] = True
             blocks, resets, hdr_buyin, hdr_fee, miss = _cache[path][1]
             covered = sum(b.get("entries", 1) for b in blocks)        # entrées déjà comptées par les résumés
             entries = max(covered, resets + 1)
@@ -203,6 +259,8 @@ def tournament_list(con, src):
             rows[-1]["stakes"] = stakes
         if parts and len(parts) > 1:
             rows[-1]["parts"] = parts
+    if _list_cache_state["dirty"]:
+        _save_list_cache(seen)
     rows.sort(key=lambda r: (r["start"] or r["date"] + " 99", r["_mtime"]))
     for i, r in enumerate(rows):
         r["id"] = i
@@ -507,6 +565,8 @@ def allin_ev(con, src, tournaments, progress=None):
     cond, args = folder_filter(src)
     sigs = {p: (m, n) for p, m, n in con.execute(f"SELECT path, mtime, n_hands FROM files WHERE {cond}", args)}
     todo = [t for t in tournaments if t["kind"] != "cash" and cache["files"].get(t["path"], (None,))[0] != sigs.get(t["path"])]
+    if todo and progress:
+        progress(0, len(todo))                                   # vrai calcul : la page l'annonce
     for k, t in enumerate(todo):
         res = {}
         for (raw,) in con.execute("SELECT raw FROM hands WHERE path=? AND raw LIKE '%all-in%' ORDER BY number", (t["path"],)):
