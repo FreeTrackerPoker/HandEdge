@@ -51,7 +51,7 @@
     curve: localStorage.getItem("tracker.curve") || "eur",
     group: localStorage.getItem("tracker.group") || "name",
     sort: { key: "count", asc: false },
-    view: ((v) => (!v || v === "replayer" ? "dashboard" : v))(localStorage.getItem("tracker.view")),
+    view: ((v) => (!v || v === "replayer" || v === "sources" ? "dashboard" : v))(localStorage.getItem("tracker.view")),   // Sources : pas au lancement
     current: "dashboard",
     detail: null,
     tdCurve: localStorage.getItem("tracker.tdcurve") || "bb",
@@ -400,7 +400,7 @@
   }
 
   // ---------------- navigation ----------------
-  const TITLES = { dashboard: "Dashboard", tournaments: "Tournois", cash: "Cash game", sessions: "Sessions", calendar: "Calendrier", hands: "Mains", stats: "Stats", tournament: "" };
+  const TITLES = { dashboard: "Dashboard", tournaments: "Tournois", cash: "Cash game", sessions: "Sessions", calendar: "Calendrier", hands: "Mains", stats: "Stats", tournament: "", sources: "Sources des mains" };
   /* Édition (standard, ou étendue par des modules optionnels : voir extensions.py). Un module (ex. extras/web/pushfold.js) ajoute ses pages avec
      Tracker.addView(nom, { title, render(list), standalone, onStart(hash) }) après avoir inséré son lien de menu
      (#nav a[data-view=nom]) et sa section (#view-nom) ; il trouve les outils de la page dans Tracker.ui.
@@ -546,7 +546,6 @@
     if (e.key === "Escape") {
       if (!$("#modal").hidden) $("#modal").hidden = true;
       else if (!$("#help").hidden) $("#help").hidden = true;
-      else if (!$("#sources").hidden) $("#sources").hidden = true;
       else if (typing()) document.activeElement.blur();
       else if (drawerOpen()) closeDrawerNav();
       else if (hist.idx > 0) history.back();
@@ -585,7 +584,7 @@
       $("#src-msg").innerHTML = `<span class="muted">Dossier retiré.</span>`;
       renderSources(); setTimeout(poll, 1500);
     }));
-    if (r.refreshing && !$("#sources").hidden) setTimeout(renderSources, 2000);   // import en cours : on suit les compteurs
+    if (r.refreshing && state.current === "sources") setTimeout(renderSources, 2000);   // import en cours : on suit les compteurs
   }
   async function addSource(path, msg = $("#src-msg"), input = $("#src-path")) {
     if (!path.trim()) return;
@@ -594,7 +593,7 @@
     if (r.error) { msg.innerHTML = `<span class="down">${esc(r.error)}</span>`; return; }
     input.value = "";
     msg.innerHTML = `<span class="up">${r.folders > 1 ? `${r.folders} dossiers ${esc(r.room)} ajoutés` : `Dossier ${esc(r.room)} ajouté`} : import des mains en cours…</span>`;
-    if (!$("#sources").hidden) setTimeout(renderSources, 800);
+    if (state.current === "sources") setTimeout(renderSources, 800);
     setTimeout(poll, 3000);
   }
   /* Sélecteur de dossier de l'app (Qt) : le résultat va à l'écran d'accueil s'il est affiché, sinon aux sources */
@@ -728,8 +727,9 @@
   $("#src-pick").addEventListener("click", () => pickFolder($("#src-msg"), $("#src-path")));
   $("#src-add").addEventListener("click", () => addSource($("#src-path").value));
   $("#src-path").addEventListener("keydown", (e) => { if (e.key === "Enter") addSource(e.target.value); });
-  $("#src-btn").addEventListener("click", () => { $("#src-msg").textContent = ""; $("#sources").hidden = false; renderSources(); });
-  $("#sources").addEventListener("click", (e) => { if (e.target.id === "sources" || e.target.closest(".close")) $("#sources").hidden = true; });
+  // page « Sources des mains » (sans filtres ni données : rendue par renderSources) ; retour = Échap ou flèche du titre
+  VIEWS.sources = { title: TITLES.sources, standalone: true, render: () => renderSources() };     // aussi rappelé à chaque mise à jour des données
+  $("#src-btn").addEventListener("click", () => { $("#src-msg").textContent = ""; navigate(() => go("sources")); });
   $("#help").addEventListener("click", (e) => { if (e.target.id === "help" || e.target.closest(".close")) $("#help").hidden = true; });
 
   let toastTimer = null;

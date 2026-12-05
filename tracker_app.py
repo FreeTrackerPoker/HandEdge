@@ -207,33 +207,24 @@ RUNNING_FLAG = os.path.join(DATA_DIR, "en_cours.flag")    # présent pendant que
 
 
 def _graphics_mode():
-    """Affichage sans accélération graphique (rendu logiciel), plus stable avec certains pilotes :
-    - Windows : toujours par défaut (le moteur web y faisait planter l'appli ou la fenêtre de sélection de dossier) ;
-      réglage "safe_graphics": false dans tracker_settings.json pour réactiver l'accélération ;
-    - Mac / Linux : accélération gardée (choix de l'utilisateur, 2026-12-05 : le rendu logiciel ralentit l'affichage).
-      Si la session précédente ne s'est pas fermée normalement (plantage, mais aussi batterie vide), seulement la
-      session suivante est sans accélération, sans l'enregistrer. Le réglage "safe_graphics" est ignoré ici (une
-      ancienne version l'enregistrait pour toujours après un arrêt anormal).
-    Variable TRACKER_SAFE_GRAPHICS=1 pour forcer le mode sans accélération partout."""
+    """Accélération graphique par défaut partout, Windows compris (choix de l'utilisateur, 2026-12-05 : nettement
+    mieux avec, et les problèmes d'affichage venaient a priori du fond flouté des fenêtres superposées, retiré).
+    - Les anciennes versions enregistraient "safe_graphics": true automatiquement (toujours sous Windows, ou après un
+      arrêt anormal) : ce réglage automatique est retiré une seule fois ("graphics_reset_v2").
+    - Ensuite, "safe_graphics": true mis à la main dans tracker_settings.json force le rendu logiciel (sans accélération).
+    - Si la session précédente ne s'est pas fermée normalement (plantage, batterie vide…), seule la session suivante est
+      sans accélération, sans l'enregistrer.
+    Variable TRACKER_SAFE_GRAPHICS=1 pour forcer le mode sans accélération."""
     settings = tracker_server.load_settings()
-    safe = os.environ.get("TRACKER_SAFE_GRAPHICS") == "1"
-    if sys.platform == "win32":
-        if "safe_graphics" not in settings:
-            settings["safe_graphics"] = True             # pas de 3D dans le Tracker : aucune différence visible
-            tracker_server.save_settings(settings)
-        if os.path.exists(RUNNING_FLAG) and not settings.get("safe_graphics"):
-            diag.event("La session précédente ne s'est pas fermée normalement : passage en affichage sans accélération graphique")
-            settings["safe_graphics"] = True
-            tracker_server.save_settings(settings)
-        safe = safe or bool(settings.get("safe_graphics"))
-    else:
-        if "safe_graphics" in settings:                  # réglé automatiquement par une ancienne version
-            del settings["safe_graphics"]
-            tracker_server.save_settings(settings)
+    if not settings.get("graphics_reset_v2"):
+        if settings.pop("safe_graphics", None) is not None:
             diag.event("Accélération graphique réactivée (réglage automatique d'une ancienne version retiré)")
-        if os.path.exists(RUNNING_FLAG):
-            diag.event("La session précédente ne s'est pas fermée normalement : cette session est sans accélération graphique")
-            safe = True
+        settings["graphics_reset_v2"] = True
+        tracker_server.save_settings(settings)
+    safe = os.environ.get("TRACKER_SAFE_GRAPHICS") == "1" or settings.get("safe_graphics") is True
+    if not safe and os.path.exists(RUNNING_FLAG):
+        diag.event("La session précédente ne s'est pas fermée normalement : cette session est sans accélération graphique")
+        safe = True
     if safe:
         flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (flags + " --disable-gpu --disable-gpu-compositing").strip()

@@ -265,6 +265,24 @@
         <button id="ss-more" class="more" hidden></button>
       </div>
     </section>
+    <!-- Sources des mains : une page comme les autres (plus de fenêtre superposée au fond flouté : sous Windows, avec
+         l'accélération graphique, la superposition posait problème alors que l'écran d'accueil, une page, marchait) -->
+    <section id="view-sources" class="view" hidden>
+      <div class="card">
+        <div class="card-head"><div><h2>Dossiers suivis</h2>
+          <div class="sub">Les dossiers des logiciels Winamax et PokerStars sont trouvés tout seuls. Ajoute ici un autre dossier
+            d'historiques : un export de PokerTracker, une copie sur un disque, un ancien compte…</div></div></div>
+        <div class="src-body">
+          <div id="src-list"></div>
+          <div class="src-add">
+            <input id="src-path" class="search" placeholder="Chemin du dossier, ex. ~/Desktop/PokerStars" spellcheck="false">
+            <button class="btn" id="src-pick" hidden>Parcourir…</button>
+            <button class="btn primary" id="src-add">Ajouter</button>
+          </div>
+          <div class="src-msg" id="src-msg"></div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <aside class="drawer" id="drawer" hidden>
@@ -354,22 +372,6 @@
           <div><kbd>clic</kbd><span>sur un en-tête de colonne : trier</span></div>
           <div><kbd>défiler</kbd><span>la suite de la liste se charge toute seule</span></div>
         </div>
-      </div>
-    </div>
-  </div>
-  <div class="modal" id="sources" hidden>
-    <div class="modal-box src-box">
-      <div class="modal-head"><h2>Sources des mains</h2><button class="ghost close" title="Fermer (Échap)">✕</button></div>
-      <div class="src-body">
-        <p class="muted">Les dossiers des logiciels Winamax et PokerStars sont trouvés tout seuls. Ajoute ici un autre dossier
-          d'historiques : un export de PokerTracker, une copie sur un disque, un ancien compte…</p>
-        <div id="src-list"></div>
-        <div class="src-add">
-          <input id="src-path" class="search" placeholder="Chemin du dossier, ex. ~/Desktop/PokerStars" spellcheck="false">
-          <button class="btn" id="src-pick" hidden>Parcourir…</button>
-          <button class="btn primary" id="src-add">Ajouter</button>
-        </div>
-        <div class="src-msg" id="src-msg"></div>
       </div>
     </div>
   </div>

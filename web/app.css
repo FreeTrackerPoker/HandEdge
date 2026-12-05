@@ -216,7 +216,7 @@ tr.sub-row table tr:last-child td { border-bottom: 0; }
 .chart-bar.hover { opacity: 1; }
 
 /* ---------------- fenêtre main ---------------- */
-.modal { position: fixed; inset: 0; z-index: 20; background: rgba(5, 6, 10, .62); display: grid; place-items: center; backdrop-filter: blur(3px); }
+.modal { position: fixed; inset: 0; z-index: 20; background: rgba(5, 6, 10, .78); display: grid; place-items: center; }   /* pas de backdrop-filter : problèmes d'affichage sous Windows avec l'accélération */
 .modal-box { width: min(760px, 92vw); max-height: 86vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line-2); border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.5); }
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .modal-acts { display: flex; align-items: center; gap: 8px; }
@@ -492,9 +492,7 @@ body.rp-open .sync button { font-size: 0; gap: 0; padding: 8px 0; }
 
 /* ---------------- sources et salles ---------------- */
 .help-btn svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; vertical-align: -2px; }
-.src-box { width: min(760px, 94vw); }
-.src-body { padding: 4px 20px 20px; display: grid; gap: 12px; }
-.src-body p { margin: 8px 0 0; font-size: 13px; }
+.src-body { display: grid; gap: 12px; max-width: 900px; }
 .src-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
 .src-row .room { font-weight: 650; }
 .src-row .path { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
