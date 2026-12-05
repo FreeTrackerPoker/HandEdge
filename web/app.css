@@ -640,3 +640,11 @@ body.rp-open #kpis, body.rp-open #cg-kpis { grid-template-columns: repeat(3, min
 #col-menu .col-reset { display: block; width: 100%; margin-top: 6px; padding: 7px; background: none; border: 0; border-top: 1px solid var(--line);
   color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; text-align: left; }
 #col-menu .col-reset:hover { color: var(--text); }
+
+/* Barres de défilement (Windows les affiche en permanence, le Mac seulement pendant le défilement) :
+   - page, panneau du replayer et menu : masquées (une seule « vraie » barre gênait, deux avec le replayer ouvert) ;
+     molette, pavé tactile et clavier font toujours défiler ;
+   - zones intérieures (tableaux larges, calendrier, listes du replayer, menus) : barre fine et sombre, pour voir qu'il y a une suite. */
+html, body, .drawer, .sidebar { scrollbar-width: none; }
+html::-webkit-scrollbar, body::-webkit-scrollbar, .drawer::-webkit-scrollbar, .sidebar::-webkit-scrollbar { display: none; }
+.table-wrap, .cal-wrap, .rp-list, .rp-log, .modal pre, #col-menu { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
