@@ -634,7 +634,11 @@
       $("#upd-notes").addEventListener("click", (e) => { e.preventDefault(); openExternal(upd.latest.page); });
       box.querySelector(".x").addEventListener("click", () => { localStorage.setItem("tracker.update.dismissed", upd.latest.version); renderUpdate(); });
     }
-    $("#ver").textContent = `v${v}` + (upd && upd.checked && !upd.error && !upd.newer ? " · à jour" : "");
+    // encadré fermé (✕) : la nouvelle version reste signalée discrètement à côté du numéro (clic = rouvrir l'encadré)
+    const hidden = upd && upd.newer && !show;
+    $("#ver").innerHTML = esc(`v${v}`) + (hidden ? ` · <span class="upd-avail">${esc(upd.latest.version)} disponible</span>`
+      : upd && upd.checked && !upd.error && !upd.newer ? " · à jour" : "");
+    $("#ver").title = hidden ? `Version ${upd.latest.version} disponible : cliquer pour afficher le téléchargement` : "Vérifier s'il existe une nouvelle version";
   }
   async function loadUpdate(force) {
     try { upd = await (await fetch(force ? "/api/update/check" : "/api/update", force ? { method: "POST" } : {})).json(); } catch (e) { upd = null; }
@@ -642,6 +646,10 @@
     return upd;
   }
   $("#ver").addEventListener("click", async () => {
+    if (upd && upd.newer && localStorage.getItem("tracker.update.dismissed") === upd.latest.version) {
+      localStorage.removeItem("tracker.update.dismissed");            // rouvre l'encadré « Version … disponible »
+      return renderUpdate();
+    }
     $("#ver").textContent = "Vérification…";
     const u = await loadUpdate(true);
     if (!u || u.error) toast("Impossible de vérifier les mises à jour (pas de connexion internet ?)");

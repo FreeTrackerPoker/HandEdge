@@ -617,6 +617,7 @@ body.rp-open .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 body.rp-open .update-box { display: none; }
 .help-btn.ver { color: var(--faint); font-size: 11px; cursor: pointer; }
 .help-btn.ver:hover { color: var(--muted); }
+.help-btn.ver .upd-avail { color: var(--accent); }
 .sync-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .sync-foot .help-btn { white-space: nowrap; }
 body.rp-open .sync-foot { display: none; }
