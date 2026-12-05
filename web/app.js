@@ -1534,14 +1534,53 @@
       openReplayer.timer = setTimeout(() => { remember(); renderBack(); }, 300);
     } else navigate(() => { rp.t = t; rp.n = n; showDrawer(); }, false, true);
     syncPlaying(true);
-    const data = await (await fetch(`/api/replay?id=${t}&n=${n}`)).json();
-    if (rp.t !== t || rp.n !== n || !rp.open) return;              // une autre main a été demandée entre-temps
+    const data = await replayData(t, n);
+    if (rp.t !== t || rp.n !== n || !rp.open || !data) return;     // une autre main a été demandée entre-temps
     rp.data = data;
-    // la main commence une fois les antes et blindes posées : l'état « Début de la main » d'avant est retiré
-    if (data.steps.length > 1 && data.steps[0].street === "Début") data.steps = data.steps.slice(1);
     rp.step = 0;
     if (!state.notes) await loadHands();
     renderReplayer();
+    loadEquities(t, n, data);
+    for (const d of [1, -1, 2]) {                                   // mains voisines préchargées : défilement rapide fluide
+      const x = rp.ctx[rp.idx + d];
+      if (x) replayData(x[0], x[1]);
+    }
+  }
+  /* Données du replayer, gardées en mémoire (une main ne change pas). Envoyées sans les équités, qui coûtent 50 à
+     150 ms par main avec cartes montrées (plus sur un PC moins rapide) : la main s'affiche tout de suite. */
+  const RP_CACHE = new Map();
+  function replayData(t, n) {
+    const key = `${t}.${n}`;
+    if (!RP_CACHE.has(key)) {
+      RP_CACHE.set(key, fetch(`/api/replay?id=${t}&n=${n}&eq=0`).then((r) => r.json()).then((data) => {
+        if (!data || !data.steps) { RP_CACHE.delete(key); return null; }
+        // la main commence une fois les antes et blindes posées : l'état « Début de la main » d'avant est retiré
+        data.cut = data.steps.length > 1 && data.steps[0].street === "Début" ? 1 : 0;
+        if (data.cut) data.steps = data.steps.slice(1);
+        return data;
+      }).catch(() => { RP_CACHE.delete(key); return null; }));
+      if (RP_CACHE.size > 300) RP_CACHE.delete(RP_CACHE.keys().next().value);
+    }
+    return RP_CACHE.get(key);
+  }
+  /* Équités par étape : demandées seulement si on reste sur la main (pas pendant un défilement rapide), une fois par main */
+  function loadEquities(t, n, data) {
+    if (data.eqDone) return;
+    const known = new Set();                         // joueurs dont les cartes sont connues à un moment de la main
+    for (const st of data.steps) for (const [nm, pl] of Object.entries(st.players)) if (pl.cards && pl.cards.length) known.add(nm);
+    if (known.size < 2) { data.eqDone = true; return; }      // pas d'abattage : aucune équité à calculer
+    clearTimeout(loadEquities.timer);
+    loadEquities.timer = setTimeout(async () => {
+      const rp = state.rp;
+      if (rp.t !== t || rp.n !== n || !rp.open) return;
+      try {
+        const r = await (await fetch(`/api/replay-eq?id=${t}&n=${n}`)).json();
+        if (!r.eq) return;
+        r.eq.slice(data.cut).forEach((e, i) => { if (e && data.steps[i]) data.steps[i].eq = e; });
+        data.eqDone = true;
+        if (rp.t === t && rp.n === n && rp.open && rp.data === data) renderReplayer();     // sans animation : même étape
+      } catch (e) { /* serveur occupé : pas d'équités pour cette main */ }
+    }, 150);
   }
 
   const SUIT = { s: "♠", h: "♥", d: "♦", c: "♣" };

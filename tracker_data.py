@@ -433,19 +433,39 @@ def hand_index(con, src, tournaments, progress=None):
     return {"cols": INDEX_COLS, "rows": rows}
 
 
-def replay(con, path, number):
-    """Tout ce qu'il faut au replayer web pour une main : sièges, positions, états successifs."""
+def replay(con, path, number, equities=True):
+    """Tout ce qu'il faut au replayer web pour une main : sièges, positions, états successifs.
+    equities=False : sans les équités par étape (calcul de 50 à 150 ms quand des cartes sont montrées) : la page
+    affiche la main tout de suite et les demande ensuite à part (replay_equities), seulement si on reste dessus."""
     from stats import position_labels
     row = con.execute("SELECT raw, net, date FROM hands WHERE path=? AND number=?", (path, number)).fetchone()
     if not row:
         return None
     h = parse_hand(row[0].split("\n"))
     steps = replay_steps(h)
-    add_step_equities(steps)
+    if equities:
+        add_step_equities(steps)
     return {"hero": h.hero, "hid": h.hand_id, "seats": h.seats, "button": h.button, "max_seats": h.max_seats,
             "sb": h.sb, "bb": h.bb, "ante": h.ante, "level": h.level, "table": h.table, "board": h.board,
             "time": (row[2] or "").replace("/", "-"), "net": row[1], "positions": position_labels(h),
             "cards": h.hero_cards, "steps": steps, "raw": row[0]}
+
+
+_EQ_CACHE = {}          # (chemin, n° de main) -> équités par étape (les mains ne changent pas : gardées en mémoire)
+
+
+def replay_equities(con, path, number):
+    """Équités par étape du replayer : liste alignée sur les étapes de replay() (None = pas d'équité à cette étape)."""
+    key = (path, number)
+    if key not in _EQ_CACHE:
+        r = replay(con, path, number, equities=False)
+        if not r:
+            return None
+        add_step_equities(r["steps"])
+        if len(_EQ_CACHE) > 2000:
+            _EQ_CACHE.clear()
+        _EQ_CACHE[key] = [st.get("eq") for st in r["steps"]]
+    return _EQ_CACHE[key]
 
 
 def add_step_equities(steps):

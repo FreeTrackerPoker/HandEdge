@@ -268,7 +268,7 @@ def make_handler(state, ext=None):
                 return self.send_json({"sources": out, "refreshing": state.refreshing, "searched": searched})
             url = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
-            if url.path in ("/api/tournament", "/api/hand", "/api/replay"):
+            if url.path in ("/api/tournament", "/api/hand", "/api/replay", "/api/replay-eq"):
                 q = {k: v[0] for k, v in parse_qs(url.query).items()}
                 try:
                     path = state.paths[int(q["id"])]
@@ -278,9 +278,12 @@ def make_handler(state, ext=None):
                 try:
                     if url.path == "/api/tournament":
                         return self.send_json(T.tournament_detail(con, path))
-                    if url.path == "/api/replay":
-                        r = T.replay(con, path, int(q.get("n", 0)))
+                    if url.path == "/api/replay":       # eq=0 : sans les équités (demandées ensuite par /api/replay-eq)
+                        r = T.replay(con, path, int(q.get("n", 0)), equities=q.get("eq") != "0")
                         return self.send_json(r if r else {"error": "main inconnue"}, 200 if r else 404)
+                    if url.path == "/api/replay-eq":
+                        r = T.replay_equities(con, path, int(q.get("n", 0)))
+                        return self.send_json({"eq": r} if r is not None else {"error": "main inconnue"}, 200 if r is not None else 404)
                     return self.send_json({"text": T.hand_text(con, path, int(q.get("n", 0)))})
                 finally:
                     con.close()
