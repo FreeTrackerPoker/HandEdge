@@ -901,6 +901,9 @@
   function renderTournamentDetail() {
     const { t, data } = state.detail;
     const hs = data.hands, st = data.stats, pr = A.profitOf(t);
+    // replayer ouvert depuis cette fiche : « main suivante » suit l'ordre affiché du tableau (plus récentes d'abord ou non)
+    const shownOrder = state.tdOrder === "desc" ? hs.slice().reverse() : hs;
+    const ctx = shownOrder.map((h) => [t.id, h.n]);
     const last = hs[hs.length - 1];
     const maxBB = Math.max(0, ...hs.map((h) => h.stack / h.bb));
     const tiles = [
@@ -937,27 +940,29 @@
           <div class="r">Stack<b>${chips(h.stack)} · ${numFmt.format(Math.round(h.stack / h.bb))} BB</b></div>
           <div class="r">Résultat<b class="${cls(h.net)}">${h.net > 0 ? "+" : ""}${numFmt.format(h.net_bb)} BB</b></div>`;
       },
-      onClick: (p) => p.h && openReplayer(t.id, p.h.n, hs.map((h) => [t.id, h.n]), undefined, t.name),
+      onClick: (p) => p.h && openReplayer(t.id, p.h.n, ctx, undefined, t.name),
     });
 
     // tableau des mains
     const tbl = $("#td-hands");
-    // clic sur « # » ou « Heure » : plus anciennes d'abord <-> plus récentes d'abord (le replayer garde l'ordre du jeu)
+    // clic sur « # » ou « Heure » : plus anciennes d'abord <-> plus récentes d'abord (le replayer suit le même ordre)
     const asc = state.tdOrder !== "desc", ord = `sorted${asc ? " asc" : ""}`;
-    const rows = asc ? hs : hs.slice().reverse();
+    const rows = shownOrder;
     const tip = `title="Cliquer pour voir les mains ${asc ? "les plus récentes" : "les plus anciennes"} d'abord"`;
     const cols = colsShown("td-hands");
     tbl.innerHTML = `<thead><tr>${cols.map((c) => `<th class="${[c.l ? "l" : "", c.ord ? ord + " td-order" : ""].filter(Boolean).join(" ")}"${c.ord ? " " + tip : ""}>${c.t}</th>`).join("")}</tr></thead><tbody>` +
       rows.map((h) => `<tr data-n="${h.n}" data-hand="${t.id}.${h.n}">${colCells(cols, h)}</tr>`).join("") + "</tbody>";
-    tbl.querySelectorAll("tr[data-n]").forEach((tr) => tr.addEventListener("click", () => openReplayer(t.id, Number(tr.dataset.n), hs.map((h) => [t.id, h.n]), undefined, t.name)));
+    tbl.querySelectorAll("tr[data-n]").forEach((tr) => tr.addEventListener("click", () => openReplayer(t.id, Number(tr.dataset.n), ctx, undefined, t.name)));
     tbl.querySelectorAll("th.td-order").forEach((th) => th.addEventListener("click", () => {
       state.tdOrder = asc ? "desc" : "asc";
       localStorage.setItem("tracker.tdorder", state.tdOrder);
       renderTournamentDetail();
     }));
     const rp = state.rp;
-    if (drawerOpen() && rp.t === t.id && rp.ctx.length <= 1) {     // rechargement avec une main ouverte : on retrouve la liste
-      rp.ctx = hs.map((h) => [t.id, h.n]); rp.idx = Math.max(0, hs.findIndex((h) => h.n === rp.n)); rp.label = t.name;
+    // main ouverte de ce tournoi : rechargement (liste perdue) ou ordre du tableau inversé -> le replayer suit la liste affichée
+    const sameList = rp.ctx.length > 1 && rp.ctx.every((x) => x[0] === t.id);
+    if (drawerOpen() && rp.t === t.id && (rp.ctx.length <= 1 || (sameList && rp.ctx[0][1] !== ctx[0][1]))) {
+      rp.ctx = ctx; rp.idx = Math.max(0, shownOrder.findIndex((h) => h.n === rp.n)); rp.label = t.name;
       renderReplayer();
     }
     syncPlaying(false);
