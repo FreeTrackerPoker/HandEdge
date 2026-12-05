@@ -364,10 +364,18 @@ body.rp-wide .dr-body > .table-area, body.rp-wide .dr-body > .rp-controls { grid
 body.rp-wide .dr-body > .dr-cols { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; grid-template-columns: minmax(0, 1fr); }
 body.rp-wide .felt { max-width: calc((100vh - 330px) * 2.05); margin: 0 auto; }
 body.rp-wide .drawer .rp-log { max-height: calc(100vh - 430px); min-height: 160px; }
-/* Windows / Linux : police (Segoe UI…) plus haute que sur Mac, la mise en page ci-dessus dépassait de quelques pixels
-   et le replayer plein écran défilait ; 40 px de marge en plus */
+/* Plein écran à la hauteur de la fenêtre : la colonne de droite (actions / mains, tags et note) ne peut plus dépasser,
+   le journal prend la place qui reste et défile à l'intérieur (avant : hauteur selon le contenu, ex. nombre de tags,
+   d'où un léger défilement de tout le replayer). Fenêtre très basse : 440 px au moins, le replayer défile alors. */
+body.rp-open.rp-wide .drawer:not([hidden]) { display: flex; flex-direction: column; }
+body.rp-wide .dr-head { flex: none; }
+body.rp-wide .dr-body { flex: 1 1 0; min-height: 440px; grid-template-rows: auto minmax(0, 1fr); }
+body.rp-wide .dr-body > .dr-cols { align-self: stretch; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+body.rp-wide .dr-cols > .card { flex: none; }
+body.rp-wide .dr-cols > .rp-log-card { flex: 1 1 0; min-height: 150px; display: flex; flex-direction: column; }
+body.rp-wide .rp-log-card > .rp-log, body.rp-wide .rp-log-card > .rp-list { flex: 1 1 0; min-height: 0; max-height: none; }
+/* Windows / Linux : police (Segoe UI…) plus haute que sur Mac : un peu plus de marge sous la table */
 .not-mac body.rp-wide .felt { max-width: calc((100vh - 370px) * 2.05); }
-.not-mac body.rp-wide .drawer .rp-log { max-height: calc(100vh - 470px); }
 .rp-log .cards { vertical-align: 1px; margin-left: 2px; }
 .rp-log .st .cards { margin-left: 6px; text-transform: none; letter-spacing: 0; }
 .rp-log .card-pc { min-width: 22px; padding: 0 3px; font-size: 11.5px; }
