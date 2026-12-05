@@ -364,6 +364,10 @@ body.rp-wide .dr-body > .table-area, body.rp-wide .dr-body > .rp-controls { grid
 body.rp-wide .dr-body > .dr-cols { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; grid-template-columns: minmax(0, 1fr); }
 body.rp-wide .felt { max-width: calc((100vh - 330px) * 2.05); margin: 0 auto; }
 body.rp-wide .drawer .rp-log { max-height: calc(100vh - 430px); min-height: 160px; }
+/* Windows / Linux : police (Segoe UI…) plus haute que sur Mac, la mise en page ci-dessus dépassait de quelques pixels
+   et le replayer plein écran défilait ; 40 px de marge en plus */
+.not-mac body.rp-wide .felt { max-width: calc((100vh - 370px) * 2.05); }
+.not-mac body.rp-wide .drawer .rp-log { max-height: calc(100vh - 470px); }
 .rp-log .cards { vertical-align: 1px; margin-left: 2px; }
 .rp-log .st .cards { margin-left: 6px; text-transform: none; letter-spacing: 0; }
 .rp-log .card-pc { min-width: 22px; padding: 0 3px; font-size: 11.5px; }

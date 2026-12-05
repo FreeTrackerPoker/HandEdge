@@ -4,6 +4,7 @@
   const $ = (s) => document.querySelector(s);
   const A = window.Agg;
   const IS_MAC = /Mac/.test(navigator.platform || navigator.userAgent);
+  if (!IS_MAC) document.documentElement.classList.add("not-mac");   // ex. replayer plein écran : un peu plus de marge (police plus haute)
   const CMD = IS_MAC ? "Cmd" : "Ctrl";            // raccourcis : Cmd sur Mac, Ctrl sous Windows
   const NARROW = matchMedia("(max-width: 1500px)");   // écran de portable : intitulés de filtres courts
 
