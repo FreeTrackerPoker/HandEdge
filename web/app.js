@@ -539,6 +539,15 @@
   document.querySelectorAll("#nav a[data-view]").forEach(bindNav);
   $("#back").addEventListener("click", () => { const j = backTarget(); if (j >= 0) history.go(j - hist.idx); });
 
+  // barres de défilement de la page, du replayer et du menu : visibles seulement pendant le défilement (voir app.css)
+  document.addEventListener("scroll", (e) => {
+    const el = e.target === document ? document.documentElement : e.target;
+    if (!el.classList || !(el === document.documentElement || el.classList.contains("drawer") || el.classList.contains("sidebar"))) return;
+    el.classList.add("scrolling");
+    clearTimeout(el.sbTimer);
+    el.sbTimer = setTimeout(() => el.classList.remove("scrolling"), 900);
+  }, { capture: true, passive: true });
+
   // ---------------- clavier, souris, notifications ----------------
   const typing = () => ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
   const SEARCH_OF = { tournaments: "#tl-search", hands: "#hf-range" };
