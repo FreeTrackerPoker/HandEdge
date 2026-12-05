@@ -481,7 +481,7 @@ body.rp-open main { margin-right: var(--dw); }
    disponible et seul le journal des actions défile ; avant, tout le panneau défilait et le haut de la table passait sous
    l'en-tête. Hauteur réservée sous la table : en-tête 68 + marges de la table 194 + contrôles 58 + colonnes (tags et note) 290 + bas 34
    = 644 px. Fenêtre très basse : 520 px au moins pour le corps, le panneau défile alors (rien n'est coupé). */
-body.rp-open:not(.rp-wide) .drawer:not([hidden]) { display: flex; flex-direction: column; overscroll-behavior: contain; }
+body.rp-open:not(.rp-wide) .drawer:not([hidden]) { display: flex; flex-direction: column; }   /* molette au-dessus du replayer : la page (liste des mains) défile */
 body:not(.rp-wide) .dr-head { flex: none; }
 body:not(.rp-wide) .dr-body { flex: 1 1 0; min-height: 520px; display: flex; flex-direction: column; }
 body:not(.rp-wide) .dr-body > .table-area, body:not(.rp-wide) .dr-body > .rp-controls { flex: none; }

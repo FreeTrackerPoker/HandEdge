@@ -540,6 +540,20 @@
   document.querySelectorAll("#nav a[data-view]").forEach(bindNav);
   $("#back").addEventListener("click", () => { const j = backTarget(); if (j >= 0) history.go(j - hist.idx); });
 
+  /* Plein écran : le replayer ne défile pas ; la molette au-dessus de la table (ou de tout ce qui ne défile pas) fait
+     défiler la colonne de droite affichée (liste « Mains » ou journal « Actions »). Panneau normal : la page défile. */
+  $("#drawer").addEventListener("wheel", (e) => {
+    if (!state.rp.wide || e.ctrlKey) return;                               // Ctrl + molette : zoom, on n'y touche pas
+    for (let el = e.target; el && el !== e.currentTarget; el = el.parentElement) {
+      const cs = getComputedStyle(el);
+      if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1) return;   // déjà sur une zone qui défile
+    }
+    const box = [$("#rp-list"), $("#rp-log")].find((x) => x && !x.hidden && x.offsetParent && x.scrollHeight > x.clientHeight + 1);
+    if (!box) return;
+    box.scrollTop += e.deltaMode === 1 ? e.deltaY * 18 : e.deltaY;
+    e.preventDefault();
+  }, { passive: false });
+
   // barres de défilement de la page, du replayer et du menu : visibles seulement pendant le défilement (voir app.css)
   document.addEventListener("scroll", (e) => {
     const el = e.target === document ? document.documentElement : e.target;
