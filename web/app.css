@@ -357,8 +357,9 @@ body.rp-wide #rp-wide .ic-shrink { display: inline; }
 body.rp-wide .drawer { width: calc(100vw - 62px); box-shadow: none; }
 body.rp-wide .dr-resize { display: none; }
 /* plein écran ouvert : la page dessous ne défile plus (molette, trackpad, Page↓) ; le replayer défile seul */
-html:has(body.rp-open.rp-wide) { overflow: hidden; }     /* sur html seulement : sur body, la barre latérale (sticky) ne resterait plus en haut */
-body.rp-wide .drawer { overscroll-behavior: contain; }
+html:has(body.rp-open.rp-wide) { overflow: hidden; overscroll-behavior: none; }     /* sur html seulement : sur body, la barre latérale (sticky) ne resterait plus en haut */
+/* none (et pas contain) : pas non plus d'effet élastique de macOS sur le panneau, qui donnait l'impression d'un léger défilement */
+body.rp-wide .drawer { overscroll-behavior: none; }
 body.rp-wide .dr-body { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto 1fr; column-gap: 18px; align-items: start; }
 body.rp-wide .dr-body > .table-area, body.rp-wide .dr-body > .rp-controls { grid-column: 1; }
 body.rp-wide .dr-body > .dr-cols { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; grid-template-columns: minmax(0, 1fr); }
